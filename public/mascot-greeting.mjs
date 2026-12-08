@@ -1,5 +1,5 @@
 // One acting controller owns greetings, idle poses and their interruptions.
-import {t,getLocale} from '/i18n.mjs?v=2';
+import {t,getLocale} from './i18n.mjs';
 import {IdleTimeline} from '/mascot-idle-policy.mjs?v=2';
 import {idleLine} from '/mascot-idle-lines.mjs?v=1';
 import {greetingMotion,restingPose,opacityParts} from '/mascot-motion.mjs?v=3';
@@ -46,7 +46,6 @@ export function installMascotGreeting({pet,portrait,bubble,reducedMotion}){
   const idlePose=pet.dataset.idle,isGreeting=!!pet.dataset.greeting;
   const line=idlePose?idleLine(getLocale(),idlePose==='returning'?lastIdle:idlePose):!isGreeting&&pet.dataset.storyLine?pet.dataset.storyLine:t(pet.dataset.greeting?.startsWith('welcome')?'你好呀，欢迎来武汉！':'你好，武汉。');
   bubble.replaceChildren();bubble.append(document.createElement('i'),document.createTextNode(' '+line));
-  const caption=document.createElement('span');caption.textContent=idlePose?'TAKE YOUR TIME':isGreeting?'SO NICE TO SEE YOU':pet.dataset.storyLine?'AT YOUR PACE':'NICE TO MEET YOU';bubble.append(caption);
   if(idlePose)pet.setAttribute('aria-label',line);
  }
  document.addEventListener('reception-language-change',bubbleContent);

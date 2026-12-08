@@ -2,7 +2,7 @@ import {beginMotionFrame,endMotionFrame} from './motion-diagnostics.mjs?v=1';
 import {applyAttentionPose} from './mascot-attention.mjs';
 import {renderSoftRig} from '/mascot-soft-rig.mjs?v=11';
 import {softGreetingPose,softIdlePose,easeIdleEntry,softRecoveryPose,advanceSoftPose} from '/mascot-soft-motion.mjs?v=8';
-import {getLocale,t} from '/i18n.mjs?v=4';
+import {getLocale,t} from './i18n.mjs';
 import {travelCopy,travelPlannerCopy,dayRanges,accommodationGroups} from '/travel-copy.mjs?v=5';
 import {travelPose,sampledTravelPose,travelArms} from '/travel-motion.mjs?v=8';
 import {greetingMotion,sampleGreeting} from '/mascot-motion.mjs?v=3';
@@ -27,6 +27,7 @@ export function installTravelScene({onAsk,reducedMotion}){
   const title=t('把武汉，排进你的喜欢里。'),lead=title.match(/^[^\s，,。.!！？]{1,12}/u)?.[0]||title;
   form.querySelector('[data-planner-title-start]').textContent=lead;
   form.querySelector('[data-planner-title-rest]').textContent=title.slice(lead.length);
+  form.querySelector('.planner-sheet-header .eyebrow').textContent=t('旅行规划');
   const days=form.elements.days,area=form.elements.area;
   const selectedDay=days.value||'1-5',selectedArea=area.value||'江汉路附近';
   days.dataset.noI18n='';area.dataset.noI18n='';days.replaceChildren();area.replaceChildren();
@@ -54,6 +55,7 @@ export function installTravelScene({onAsk,reducedMotion}){
   const nextLocale=getLocale(),copy=travelCopy(nextLocale);
   if(locale!==nextLocale){locale=nextLocale;configurePlanner();}
   document.querySelectorAll('[data-travel-copy]').forEach(node=>node.textContent=copy[node.dataset.travelCopy]);
+  document.querySelector('.travel-journal-header small').textContent=t('游玩建议');
   const resume=document.querySelector('[data-travel-resume]');if(resume)resume.textContent=chuCopy(nextLocale).resume+' ↗';
   if(mode==='travel'){
    document.querySelector('#hero-description').textContent=copy.description;
@@ -72,7 +74,7 @@ export function installTravelScene({onAsk,reducedMotion}){
    const image=document.createElement('img');image.src=subject.image.src;image.alt=t(subject.name);image.loading='lazy';image.width=subject.image.width;image.height=subject.image.height;
    const number=document.createElement('span');number.className='travel-idea-no';number.textContent=`0${index+1}`;
    const label=document.createElement('span');label.className='travel-idea-label';
-   const name=document.createElement('span');name.textContent=(locale.startsWith('zh')?'问小豚 · ':'Ask Xiaotun · ')+copy[idea.key];const arrow=document.createElement('span');arrow.textContent='↗';arrow.setAttribute('aria-hidden','true');
+   const name=document.createElement('span');name.textContent=t('问小豚')+' · '+copy[idea.key];const arrow=document.createElement('span');arrow.textContent='↗';arrow.setAttribute('aria-hidden','true');
    wrap.append(image,number);label.append(name,arrow);button.append(wrap,label);
    button.addEventListener('click',()=>onAsk(['zh-CN','zh-TW'].includes(locale)?idea.prompt:`${copy[idea.key]} — ${t(subject.name)}. ${t('请按天与时段规划武汉旅行，写明交通、休息、分项预算、预约提醒及必要假设。')}`));
    gallery.append(button);

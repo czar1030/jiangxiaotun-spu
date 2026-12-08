@@ -1,3 +1,5 @@
+import {t} from './i18n.mjs';
+
 export const JOURNEY_LIST_KEY='jiangxiaotun-journey-list-v1';
 const isPlace=s=>s&&s.kind!=='person'&&s.kind!=='event'&&s.kind!=='product'&&s.category!=='美食';
 export function cleanJourneyList(raw,subjects){
@@ -30,8 +32,8 @@ export function journeyPlanQuestion(messages=[],locale='zh-CN'){
     'Plan my Wuhan trip around my selected travel list, excluding visited places. Keep the duration, accommodation, companions and budget from this conversation. '+(known?'Use the existing duration or range and explain which places fit.':'If days are undecided, suggest options for 1–5 days first.');
 }
 
-export function installJourneyList({getSubjects,getLocale,getMessages=()=>[],legacyIds=[],onCollectionChange,onPlan,notify}){
-  const text=(zh,en)=>getLocale().startsWith('zh')?zh:en;
+export function installJourneyList({getSubjects,getLocale,getMessages=()=>[],legacyIds=[],onCollectionChange,onPlan,onSaved,notify}){
+  const text=(zh,en)=>getLocale()==='en'?en:t(zh);
   let stored;try{stored=JSON.parse(localStorage.getItem(JOURNEY_LIST_KEY));}catch{}
   let list=stored?.version===1&&Array.isArray(stored.entries)?stored:{version:1,excludeVisited:true,entries:legacyIds.map(id=>({id,status:'want',selected:true}))},initialized=false;
   const launch=document.createElement('button');launch.type='button';launch.className='journey-launch';launch.dataset.noI18n='';document.querySelector('.sidebar-bottom [data-open-atlas]').after(launch);
@@ -43,7 +45,9 @@ export function installJourneyList({getSubjects,getLocale,getMessages=()=>[],leg
   function savePlace(id){
     if(!ensure()||!getSubjects().some(s=>s.id===id&&isPlace(s)))return;
     if(list.entries.some(e=>e.id===id)){notify(text('已经在旅行清单里了，可查看或调整状态。','Already in your list. Open it to change its status.'));open();return;}
-    if(write({...list,entries:[...list.entries,{id,status:'want',selected:true}]})){notify(text('已收进旅行清单。','Saved to your travel list.'));sync();if(dialog.open)paint();}
+    if(write({...list,entries:[...list.entries,{id,status:'want',selected:true}]})){
+      notify(text('已收进旅行清单。','Saved to your travel list.'));sync();if(dialog.open)paint();onSaved?.(id);
+    }
   }
   function paintSearch(){
     const results=dialog.querySelector('.journey-search-results'),query=dialog.querySelector('input[type=search]').value.trim();results.replaceChildren();
@@ -54,10 +58,11 @@ export function installJourneyList({getSubjects,getLocale,getMessages=()=>[],leg
   }
   function paint(){
     ensure();const subjects=getSubjects();
-    dialog.querySelector('h2').textContent=text('把喜欢的武汉，留给下一程。','Keep your favourite Wuhan for the next journey.');
-    dialog.querySelector('[data-journey-intro]').textContent=text('按片区整理想去的地方。勾选要带进行程的地点；标为“已去过”后，可以在下次规划时排除。','Organise places by area. Select the ones to plan around, and exclude visited places from your next trip.');
-    dialog.querySelector('[data-journey-close]').ariaLabel=text('关闭旅行清单','Close travel list');
-    dialog.querySelector('.saved-search span').textContent=text('添加景点或街区','Add a place or neighbourhood');
+    dialog.querySelector('header span').textContent=t('旅行规划');
+    dialog.querySelector('h2').textContent=t('我的旅行清单');
+    dialog.querySelector('[data-journey-intro]').textContent=t('带进行程');
+    dialog.querySelector('[data-journey-close]').ariaLabel=t('我的旅行清单');
+    dialog.querySelector('.saved-search span').textContent=t('地点或街区');
     dialog.querySelector('.journey-exclude span').textContent=text('规划时排除已去过的地方','Exclude visited places when planning');
     dialog.querySelector('.journey-exclude input').checked=list.excludeVisited;
     const groups=dialog.querySelector('.journey-groups');groups.replaceChildren();const grouped=new Map();
@@ -65,16 +70,17 @@ export function installJourneyList({getSubjects,getLocale,getMessages=()=>[],leg
     for(const [area,items]of grouped){const section=document.createElement('section'),h=document.createElement('h3');h.textContent=area;section.append(h);
       for(const {entry,subject:s}of items){const row=document.createElement('article');row.className='journey-place';row.dataset.journeyId=s.id;
         if(s.image){const image=document.createElement('img');image.src=s.image.src;image.alt=s.name;image.loading='lazy';image.width=120;image.height=80;row.append(image);}
-        const copy=document.createElement('div'),title=document.createElement('h4');title.textContent=s.name;copy.append(title);
+        const copy=document.createElement('div'),title=document.createElement('h4');title.textContent=t(s.name);copy.append(title);
         const status=document.createElement('select');status.ariaLabel=text('地点状态：','Place status: ')+s.name;status.dataset.journeyStatus=s.id;
         for(const [value,label]of [['want',text('想去','Want to go')],['visited',text('已去过','Visited')]]){const option=document.createElement('option');option.value=value;option.textContent=label;status.append(option);}status.value=entry.status;copy.append(status);
         if(entry.status==='want'){const label=document.createElement('label');label.className='journey-include';const check=document.createElement('input');check.type='checkbox';check.ariaLabel=text('带进行程：','Use in plan: ')+s.name;check.checked=entry.selected;check.dataset.journeySelected=s.id;label.append(check,document.createTextNode(text('带进行程','Use in my plan')));copy.append(label);}
-        const remove=document.createElement('button');remove.type='button';remove.dataset.removeJourney=s.id;remove.textContent=text('移出清单','Remove');remove.ariaLabel=text('移出清单：','Remove from list: ')+s.name;copy.append(remove);row.append(copy);section.append(row);
+        const remove=document.createElement('button');remove.type='button';remove.dataset.removeJourney=s.id;remove.textContent=text('移出清单','Remove');remove.ariaLabel=text('移出清单：','Remove from list: ')+s.name;copy.append(remove);
+        row.append(copy);section.append(row);
       }groups.append(section);
     }
-    const selected=journeySelection(list),empty=dialog.querySelector('.saved-empty');empty.hidden=list.entries.length>0;empty.textContent=text('先搜索一个想去的地方，或从天气推荐、地点卡片里收藏。','Search for a place, or save one from a recommendation.');
-    dialog.querySelector('.journey-library-footer>span').textContent=text(`选中 ${selected.include.length} 处 · 排除 ${selected.exclude.length} 处`,`Selected ${selected.include.length} · Excluded ${selected.exclude.length}`);
-    dialog.querySelector('[data-plan-collection]').textContent=text('按这份清单安排 →','Plan around this list →');dialog.querySelector('[data-plan-collection]').disabled=!selected.include.length;
+    const selected=journeySelection(list),empty=dialog.querySelector('.saved-empty');empty.hidden=list.entries.length>0;empty.textContent='';
+    dialog.querySelector('.journey-library-footer>span').textContent=`${t('带进行程')} ${selected.include.length} · ${t('已去过')} ${selected.exclude.length}`;
+    dialog.querySelector('[data-plan-collection]').textContent=t('按这份清单安排 →');dialog.querySelector('[data-plan-collection]').disabled=!selected.include.length;
     paintSearch();
   }
   function open(){paint();if(!dialog.open)dialog.showModal();}
@@ -98,11 +104,11 @@ export function installJourneyList({getSubjects,getLocale,getMessages=()=>[],leg
     }
   });
   function sync(){
-    ensure();launch.textContent=text('我的旅行清单','My travel list')+` · ${list.entries.length}`;
+    ensure();launch.textContent=t('我的旅行清单')+` · ${list.entries.length}`;
     document.querySelectorAll('#messages .place-card,#messages .stop-photo,#atlas-grid .place-card').forEach(card=>{
       const id=card.querySelector('[data-photo]')?.dataset.photo,subject=getSubjects().find(s=>s.id===id);if(!isPlace(subject))return;
       let button=card.querySelector('[data-save-place]');if(!button){button=document.createElement('button');button.type='button';button.className='save-place-action';button.dataset.savePlace=id;(card.querySelector('.place-card-copy,figcaption')||card).append(button);}
-      const saved=list.entries.some(e=>e.id===id);button.textContent=saved?text('已在清单 · 查看 →','Saved · View list →'):text('收进旅行清单 ＋','Save to travel list ＋');button.setAttribute('aria-label',button.textContent+' · '+subject.name);
+      const saved=list.entries.some(e=>e.id===id);button.textContent=saved?`${t('已收进漫游')} ✓`:`${t('收进我的漫游')} ＋`;button.setAttribute('aria-label',button.textContent+' · '+t(subject.name));
     });
     const counter=document.querySelector('[data-collection-count]');if(counter){counter.dataset.openJourneyList='';counter.tabIndex=0;counter.setAttribute('role','button');counter.setAttribute('aria-label',text('查看我的旅行清单','Open my travel list'));}
   }

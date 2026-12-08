@@ -1,4 +1,7 @@
-import {registrationUrl} from './saig-copy.mjs?v=1';
+import {registrationUrl,saigCopy} from './saig-copy.mjs?v=1';
+import {communityCopy} from './community-copy.mjs';
+import {editorialCopy} from './editorial-language-copy.mjs';
+import {t} from './i18n.mjs';
 
 const asset='/assets/';
 const chapters=[
@@ -44,35 +47,41 @@ export function installModuleScrolls({getLocale,onAsk}){
   youth.dataset.noI18n='';
   document.querySelector('#community-introduction .community-section-head').after(youth);
   let mission=0;
-  const tr=pair=>pair[getLocale().startsWith('zh')?0:1];
+  const tr=pair=>getLocale()==='en'?pair[1]:t(pair[0]);
   const put=(selector,value)=>(host.querySelector(selector)||youth.querySelector(selector)).textContent=value;
+  const missionLabels=()=>{const s=saigCopy(getLocale());return [s.wuhan,s.community,s.travel,s.saig];};
   function paintChapter(){
+    const translated=editorialCopy(getLocale()),labels=['Markyin','罗弼文','智民里'];
     host.querySelectorAll('[data-project]').forEach((card,i)=>{
       const c=chapters[i];
-      card.querySelector('h3').textContent=tr(c.title).replaceAll('\n','');
-      card.querySelector('p').textContent=tr(c.copy);
-      card.querySelector('figcaption').textContent=tr(c.tag);
-      card.querySelector('.project-link').textContent=tr(c.cta)+' →';
-      card.querySelectorAll('img').forEach((image,j)=>{image.alt=i===0?tr(j===0?['Mark 印 · 楚文化玉面具明信片','Markyin · Chu jade mask postcard']:['Mark 印 · 楚文化宝剑明信片','Markyin · Chu sword postcard']):tr(c.label);});
+      const name=translated?(i===2?communityCopy(getLocale()).jiangAn:t(labels[i])):tr(c.title).replaceAll('\n',' ');
+      card.querySelector('h3').textContent=name;
+      card.querySelector('p').textContent=translated?.projects[i]||tr(c.copy);
+      card.querySelector('figcaption').textContent=translated?`${t('原始资料')} · ${name}`:tr(c.tag);
+      card.querySelector('.project-link').textContent=(translated?t('打开章节'):tr(c.cta))+' →';
+      card.querySelectorAll('img').forEach(image=>{image.alt='';});
     });
   }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let missionAnimation;
   function paintMission(animate=false){
-    const m=missions[mission];put('[data-mission-title]',tr(m.title));put('[data-mission-copy]',tr(m.copy));put('[data-mission-counter]',`0${mission+1}`);put('[data-mission-demo]',tr(m.demo));
+    const m=missions[mission],translated=editorialCopy(getLocale()),labels=missionLabels();
+    put('[data-mission-title]',translated?labels[mission]:tr(m.title));put('[data-mission-copy]',translated?.missions[mission]||tr(m.copy));put('[data-mission-counter]',`0${mission+1}`);
+    put('[data-mission-demo]',translated?t('问小豚'):tr(m.demo));
     const panel=host.querySelector('#saig-scroll-detail');
     panel.setAttribute('aria-labelledby',`saig-scroll-tab-${mission}`);
-    put('[data-mission-label]',tr(['任务','MISSION']));
-    put('[data-mission-note-label]',tr(['演示时，讲清这三件事','THREE THINGS TO SHOW']));
-    const notes=host.querySelector('[data-mission-notes]');notes.replaceChildren(...tr(missionNotes[mission]).map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));
+    put('[data-mission-label]','SAIG');
+    put('[data-mission-note-label]',translated?t('了解参赛规则'):tr(['演示时，讲清这三件事','THREE THINGS TO SHOW']));
+    const notes=host.querySelector('[data-mission-notes]');notes.closest('.mission-notes').hidden=Boolean(translated);
+    notes.replaceChildren(...(translated?[]:missionNotes[mission][getLocale()==='en'?1:0]).map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));
     if(animate&&!reduced.matches){missionAnimation?.cancel();missionAnimation=panel.animate([{opacity:.45,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:200,easing:'ease-out'});}
-    host.querySelectorAll('[data-scroll-mission]').forEach((b,i)=>{b.setAttribute('aria-selected',String(i===mission));b.tabIndex=i===mission?0:-1;b.querySelector('span').textContent=tr(missions[i].short);});
+    host.querySelectorAll('[data-scroll-mission]').forEach((b,i)=>{b.setAttribute('aria-selected',String(i===mission));b.tabIndex=i===mission?0:-1;b.querySelector('span').textContent=translated?labels[i]:tr(missions[i].short);});
   }
   const handleClick=event=>{
     const b=event.target.closest('button');if(!b)return;
     if(b.dataset.scrollMission!==undefined&&mission!==Number(b.dataset.scrollMission)){mission=Number(b.dataset.scrollMission);paintMission(true);}
-    if(b.hasAttribute('data-scroll-participate'))onAsk(tr(['我想了解数命SPU社区，请结合我的兴趣介绍适合我的参与方式，并区分已开放内容与规划。','Help me find a way to participate in the SPU community based on my interests. Distinguish existing facilities from plans.']));
-    if(b.hasAttribute('data-scroll-brief'))onAsk(tr([`我想参加SAIG，请依据赛事资料解释“${missions[mission].short[0]}”这项25分功能的要求，并给我一个简短的演示思路，保留其余三项必备功能。`,`Explain the SAIG requirement “${missions[mission].short[1]}” and suggest a short demo, retaining all four required functions.`]));
+    if(b.hasAttribute('data-scroll-participate'))onAsk(editorialCopy(getLocale())?`${communityCopy(getLocale()).ask}。${editorialCopy(getLocale()).missions[1]}`:tr(['我想了解数命SPU社区，请结合我的兴趣介绍适合我的参与方式，并区分已开放内容与规划。','Help me find a way to participate in the SPU community based on my interests. Distinguish existing facilities from plans.']));
+    if(b.hasAttribute('data-scroll-brief'))onAsk(editorialCopy(getLocale())?`${saigCopy(getLocale()).ask} · ${missionLabels()[mission]}\n${editorialCopy(getLocale()).missions[mission]}`:tr([`我想参加SAIG，请依据赛事资料解释“${missions[mission].short[0]}”这项25分功能的要求，并给我一个简短的演示思路，保留其余三项必备功能。`,`Explain the SAIG requirement “${missions[mission].short[1]}” and suggest a short demo, retaining all four required functions.`]));
   };
   host.addEventListener('click',handleClick);
   youth.addEventListener('click',handleClick);
@@ -88,23 +97,31 @@ export function installModuleScrolls({getLocale,onAsk}){
     host.hidden=!overview||!['community','saig'].includes(mode);
     youth.hidden=!overview||mode!=='community';
     host.querySelector('.community-scroll').hidden=mode!=='community';host.querySelector('.saig-scroll').hidden=mode!=='saig';
-    put('#community-scroll-title',tr(['从想法，到作品。','See ideas become real work.']));
-    put('#saig-scroll-title',tr(['四项任务，\n一份你的作品。','Four missions. One work of your own.']));
+    const localized=Boolean(editorialCopy(getLocale())),s=saigCopy(getLocale()),c=communityCopy(getLocale());
+    put('#community-scroll-title',localized?c.heading:tr(['从想法，到作品。','See ideas become real work.']));
+    put('#saig-scroll-title',localized?t('阅读四项赛题'):tr(['四项任务，\n一份你的作品。','Four missions. One work of your own.']));
+    put('.community-scroll .scroll-heading .scroll-kicker','SPU');
+    put('.community-scroll .scroll-edition','SPU');
+    put('.saig-scroll .scroll-heading .scroll-kicker','SAIG');
+    put('.scroll-score-mark > span',s.scoring);
+    host.querySelector('.scroll-mission-tabs').setAttribute('aria-label',t('阅读四项赛题'));
+    put('.scroll-entry-footer .scroll-kicker','SAIG');
 
-    put('[data-youth-kicker]',tr(['青春寄语 / 1957','WORDS TO THE YOUNG / 1957']));
+    put('[data-youth-kicker]',localized?`${t('原始资料')} · 1957`:tr(['青春寄语 / 1957','WORDS TO THE YOUNG / 1957']));
     youth.querySelector('.youth-resolve img').alt=tr(['江小豚擦干眼泪，咬紧牙关，坚定地向前奔跑。','Jiang Xiaotun wipes away her tears, grits her teeth and runs forward with determination.']);
     put('[data-youth-quote]',tr(['“你们青年人朝气蓬勃，正在兴旺时期，好像早晨八九点钟的太阳。希望寄托在你们身上。”','“You young people, full of vigour and vitality, are in the bloom of life, like the sun at eight or nine in the morning. Our hope is placed on you.”']));
+    youth.querySelector('blockquote').lang=localized?'zh-CN':getLocale();
     put('[data-youth-attribution]',tr(['—— 毛泽东 · 1957 年 11 月 17 日','— Mao Zedong · 17 November 1957']));
     put('[data-youth-source]',tr(['《在莫斯科大学的讲话》节选 ·《毛泽东文集》第七卷','Excerpt: Speech at Moscow University · Collected Works, Vol. 7 · English translation']));
-    put('[data-youth-label]',tr(['数命 SPU · 写给每一个想出发的你','SPU / AN INVITATION TO BEGIN']));
-    put('[data-youth-title]',tr(['不是“优等生”，\n也没关系。','You don’t have to be\na “top student”.']));
-    put('[data-youth-promise]',tr(['在 AI 时代，心怀梦想，心系社会，照样能够活出自我。','In the AI era, dreams and care for others can help you find your own path.']));
-    put('[data-youth-purpose]',tr(['未来，也在我们手里。从学会一个工具，到做出一件作品；让自己的热爱，成为帮助他人的力量。','The future is ours to help shape. Learn a tool, build something real, and turn what you love into something that helps others.']));
-    put('[data-youth-next]',tr(['带着好奇来，和同路人一起，把想法变成有益于社会的作品。','Bring your curiosity. Meet fellow creators. Build something that gives back.']));
-    put('[data-youth-action]',tr(['问小豚 · 找到参与起点','Ask Xiaotun · Find my starting point']));
-    put('[data-scroll-brief]',tr(['问小豚 · 拆解这一题','Ask Xiaotun · Explore this requirement']));
-    put('[data-scroll-entry-title]',tr(['下一位上场的，是你。','Your turn to create.']));
-    put('[data-scroll-register]',tr(['前往官网 · 参加竞技','Official website · Enter SAIG']));
+    put('[data-youth-label]',localized?'SPU':tr(['数命 SPU · 写给每一个想出发的你','SPU / AN INVITATION TO BEGIN']));
+    put('[data-youth-title]',localized?c.heading:tr(['不是“优等生”，\n也没关系。','You don’t have to be\na “top student”.']));
+    put('[data-youth-promise]',localized?c.community:tr(['在 AI 时代，心怀梦想，心系社会，照样能够活出自我。','In the AI era, dreams and care for others can help you find your own path.']));
+    put('[data-youth-purpose]',localized?c.description:tr(['未来，也在我们手里。从学会一个工具，到做出一件作品；让自己的热爱，成为帮助他人的力量。','The future is ours to help shape. Learn a tool, build something real, and turn what you love into something that helps others.']));
+    put('[data-youth-next]',localized?editorialCopy(getLocale()).projects[2]:tr(['带着好奇来，和同路人一起，把想法变成有益于社会的作品。','Bring your curiosity. Meet fellow creators. Build something that gives back.']));
+    put('[data-youth-action]',t('问小豚'));
+    put('[data-scroll-brief]',t('问小豚'));
+    put('[data-scroll-entry-title]',localized?s.heading:tr(['下一位上场的，是你。','Your turn to create.']));
+    put('[data-scroll-register]',s.official);
     paintChapter();paintMission();
   }};
 }

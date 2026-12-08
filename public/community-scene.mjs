@@ -1,6 +1,6 @@
 import {beginMotionFrame,endMotionFrame} from './motion-diagnostics.mjs?v=1';
 import {applyAttentionPose} from './mascot-attention.mjs';
-import {getLocale,t} from '/i18n.mjs?v=2';
+import {getLocale,t} from './i18n.mjs';
 import {communityCopy} from '/community-copy.mjs?v=1';
 import {communityPose,communityGreetingPose,advanceCommunityPose} from '/community-motion.mjs?v=13';
 import {renderCommunityRig} from '/community-rig.mjs?v=15';

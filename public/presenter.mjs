@@ -2,6 +2,14 @@ import {presenterTopics,presenterAudition,replySpeech} from './presenter-content
 import {PresenterSpeaker} from './presenter-speaker.mjs';
 import {PresenterSession,answerBlocks} from './presenter-session.mjs';
 import {resolveSubject} from './media-utils.mjs?v=7';
+import {t,localize} from './i18n.mjs';
+import {composerGuidance} from './composer-guidance.mjs';
+import {shellCompanionLine} from './shell-chrome.mjs';
+import {chuCopy} from './chu-scene-copy.mjs';
+import {travelCopy} from './travel-copy.mjs';
+import {communityCopy} from './community-copy.mjs';
+import {saigCopy} from './saig-copy.mjs';
+import {normalizeLocale} from './language-core.mjs';
 
 const speakerIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4ZM17 8q4 4 0 8M20 5q7 7 0 14"/></svg>';
 const safeSource=value=>{try{const url=new URL(value,location.origin);return url.origin===location.origin||url.protocol==='https:'?url.href:'';}catch{return '';}};
@@ -11,9 +19,9 @@ export function installPresenter({getMode,getLocale,getLanguagePreference,getPre
   entry.innerHTML=`<span class="presenter-entry-orb" aria-hidden="true">${speakerIcon}</span><span><strong>让小豚讲解</strong><small>会说、会动，也能回答你的问题</small></span><span aria-hidden="true">↗</span>`;
   document.querySelector('.hero-copy').append(entry);
   const quick=document.createElement('button');quick.type='button';quick.className='presenter-quick';quick.dataset.noI18n='';quick.innerHTML=speakerIcon+'<span>小豚讲解</span>';document.querySelector('.topbar-right').prepend(quick);
-  const dialog=document.createElement('dialog');dialog.className='presenter-dialog';dialog.dataset.noI18n='';dialog.setAttribute('aria-labelledby','presenter-title');
+  const dialog=document.createElement('dialog');dialog.className='presenter-dialog';dialog.setAttribute('aria-labelledby','presenter-title');
   dialog.innerHTML=`<div class="presenter-shell">
-    <header class="presenter-header"><div><span class="presenter-eyebrow">江小豚 · 面对面</span><h2 id="presenter-title">跟小豚，认识武汉</h2></div><button type="button" class="presenter-close" aria-label="退出小豚讲解">×</button></header>
+    <header class="presenter-header"><div><span class="presenter-eyebrow">江小豚</span><h2 id="presenter-title">跟小豚，认识武汉</h2></div><button type="button" class="presenter-close" aria-label="退出小豚讲解">×</button></header>
     <div class="presenter-layout"><section class="presenter-stage" aria-label="小豚讲解舞台">
       <div class="presenter-stage-meta"><span class="presenter-live"><i></i><span data-presenter-state>准备和你见面</span></span><span class="presenter-topic-note"></span></div>
       <div class="presenter-scenery" aria-hidden="true"><span class="presenter-stage-glyph">江</span><span class="presenter-arc arc-1"></span><span class="presenter-arc arc-2"></span><span class="presenter-horizon"></span></div>
@@ -35,6 +43,22 @@ export function installPresenter({getMode,getLocale,getLanguagePreference,getPre
   </div>`;
   document.body.append(dialog);
   const find=selector=>dialog.querySelector(selector),transcript=find('.presenter-transcript');
+  const modeKeys={wuhan:'认识武汉',travel:'旅行规划',community:'SPU 社区',saig:'SAIG 赛事指南'};
+  const topicFor=id=>{
+    const topic=presenterTopics[id],locale=getLocale();
+    if(locale==='zh-CN')return topic;
+    const culture=chuCopy(locale),travel=travelCopy(locale),community=communityCopy(locale),saig=saigCopy(locale);
+    const short=t(modeKeys[id]);
+    const groups={
+      wuhan:[[culture.heading0,culture.description0],[culture.heading1,culture.description1],[culture.heading2,culture.description2]],
+      travel:[[travel.food,travel.lead],[travel.river,travel.description],[travel.slow,travel.note]],
+      community:[[community.spu,community.description],[community.jiangAn,community.visit],[community.optics,community.note]],
+      saig:[[saig.scoring,[saig.wuhan,saig.community,saig.travel,saig.saig].join(' · ')],[saig.ask,saig.requirements],[saig.heading,saig.official]],
+    };
+    return {...topic,short,title:`${t('小豚讲解')} · ${short}`,eyebrow:shellCompanionLine(id,locale),
+      greeting:[shellCompanionLine(id,locale),{wuhan:culture.note,travel:travel.description,community:community.description,saig:saig.requirements}[id]].join(' '),
+      cards:groups[id].map(([title,desc],i)=>[title,desc,topic.cards[i][2]]),questions:composerGuidance(id,locale).questions};
+  };
   let mode=getMode(),avatar,avatarLoading,turn=0,request,requestTimer,pendingTimer,noticeTimer,openedBy,currentText='',currentEmotion='happy',currentResult,currentAudio,answerModeTouched=false,lastCue=-1;
   const session=new PresenterSession(),introDone=new Set();
   let settings={};try{settings=JSON.parse(localStorage.getItem('xiaotun-presenter-settings-v1'))||{};}catch{}
@@ -44,11 +68,12 @@ export function installPresenter({getMode,getLocale,getLanguagePreference,getPre
   const localOnly=()=>find('.presenter-answer-mode select').value==='local';
   function saveSettings(){try{localStorage.setItem('xiaotun-presenter-settings-v1',JSON.stringify({voice:find('.presenter-voice').value,rate:find('.presenter-rate').value,autoRead:find('.presenter-auto input').checked,answerMode:find('.presenter-answer-mode select').value}));}catch{}}
   const labels={idle:'在听你说',preparing:'准备声音中',speaking:'正在为你讲解',paused:'讲解已暂停',thinking:'查阅资料中'};
-  const notify=message=>{find('.presenter-notice').textContent=message;find('.presenter-notice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>find('.presenter-notice').hidden=true,7000);};
+  const notify=message=>{find('.presenter-notice').textContent=t(message);find('.presenter-notice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>find('.presenter-notice').hidden=true,7000);};
   const speaker=new PresenterSpeaker({onState:status=>{
     dialog.dataset.speech=status;find('[data-presenter-state]').textContent=labels[status];
-    const play=find('[data-presenter-play]');play.innerHTML=status==='speaking'?'Ⅱ <span>暂停讲解</span>':status==='paused'?'▶ <span>继续讲解</span>':status==='preparing'?'Ⅱ <span>准备中 · 可暂停</span>':'▶ <span>重听本段</span>';
-    play.setAttribute('aria-label',play.textContent.trim());
+    const play=find('[data-presenter-play]'),pause=['preparing','speaking'].includes(status),label=pause?'暂停讲解':status==='paused'?'继续讲解':'重听本段';
+    play.querySelector('span').textContent=label;play.firstChild.nodeValue=pause?'Ⅱ ':'▶ ';
+    play.setAttribute('aria-label',label);
     const acting=request?'thinking':status==='speaking'?'speaking':status==='preparing'?'greeting':'listening';avatar?.setState(acting);
   },onProgress:(amount,time,chunk)=>{
     const bar=find('.presenter-progress');bar.setAttribute('aria-valuenow',String(Math.round(amount*100)));bar.querySelector('i').style.width=`${amount*100}%`;
@@ -58,21 +83,24 @@ export function installPresenter({getMode,getLocale,getLanguagePreference,getPre
     cards.forEach((card,i)=>card.classList.toggle('is-current',i===active));if(active!==lastCue&&amount>0){lastCue=active;avatar?.cue();}
   },onError:notify});
   function options(){
-    const value=find('.presenter-voice').value,locale=currentResult?.meta?.locale||getLocale();
-    const nativeVoice=globalThis.speechSynthesis?.getVoices().find(voice=>'browser:'+voice.voiceURI===value);
+    const locale=normalizeLocale(currentResult?.meta?.locale||getLocale()),selected=find('.presenter-voice').value;
+    const voices=globalThis.speechSynthesis?.getVoices()||[];
+    const matching=voices.filter(voice=>normalizeLocale(voice.lang,'')===locale);
+    const nativeVoice=matching.find(voice=>'browser:'+voice.voiceURI===selected)||(!['zh-CN','en'].includes(locale)?matching.find(voice=>voice.localService):undefined);
+    const value=locale==='en'?'en-US-JennyNeural':locale==='zh-CN'?(selected.startsWith('browser:')&&!nativeVoice?'zh-CN-XiaoyiNeural':selected):'';
     return {voice:value,rate:Number(find('.presenter-rate').value),locale,nativeVoice};
   }
-  function say(text,result,extra={}){currentText=text;currentResult=result;currentAudio=extra.audioUrl;lastCue=-1;avatar?.setEmotion(currentEmotion);find('.presenter-subtitle p').textContent=text.match(/[^。！？.!?]+[。！？.!?]*/u)?.[0]||text;speaker.play(text,{...options(),...extra});}
+  function say(text,result,extra={}){currentText=text;currentResult=result;currentAudio=extra.audioUrl;lastCue=-1;avatar?.setEmotion(currentEmotion);find('.presenter-subtitle p').textContent=text.match(/[^。！？.!?]+[。！？.!?]*/u)?.[0]||text;const opts=options();if(opts.voice||opts.nativeVoice||extra.audioUrl)speaker.play(text,{...opts,...extra});else notify('声音不可用');}
   function record(role,text,result){session.add(mode,role,text,result);addTranscript(role,text,result);while(transcript.children.length>40)transcript.firstElementChild.remove();}
   function addTranscript(role,text,result){
     const article=document.createElement('article');article.className='presenter-line '+role;
-    const name=document.createElement('span');name.className='presenter-line-name';name.textContent=role==='user'?'你':'江小豚';article.append(name);
-    if(role==='user'){const content=document.createElement('p');content.textContent=text;article.append(content);}
+    const name=document.createElement('span');name.className='presenter-line-name';name.textContent=role==='user'?'向江小豚提问':'江小豚';article.append(name);
+    if(role==='user'){const content=document.createElement('p');content.dataset.noI18n='';content.dir='auto';content.textContent=text;article.append(content);}
     else for(const block of answerBlocks(text)){
       if(block.type==='table'){const wrap=document.createElement('div');wrap.className='presenter-table-scroll';const table=document.createElement('table');
         const head=table.createTHead().insertRow();for(const text of block.headers){const cell=document.createElement('th');cell.scope='col';cell.textContent=text;head.append(cell);}
         const body=table.createTBody();for(const row of block.rows){const tr=body.insertRow();for(const text of row){const cell=tr.insertCell();cell.textContent=text;}}wrap.append(table);article.append(wrap);
-      }else{const content=document.createElement(block.type==='heading'?'h3':'p');content.textContent=(block.type==='item'?'• ':'')+block.text;article.append(content);}
+      }else{const content=document.createElement(block.type==='heading'?'h3':'p');content.dataset.noI18n='';content.dir='auto';content.textContent=(block.type==='item'?'• ':'')+block.text;article.append(content);}
     }
     if(result){
       const provenance=document.createElement('small');provenance.className='presenter-provenance';provenance.textContent=result.meta?.mode==='local'?'项目资料直答':result.meta?.mode==='error'?'本次回答未完成':'结合项目知识库回答';article.append(provenance);
@@ -114,11 +142,11 @@ export function installPresenter({getMode,getLocale,getLanguagePreference,getPre
     }
     if(gallery.children.length)article.append(gallery);
   }
-  function showPrompts(questions=presenterTopics[mode].questions){
+  function showPrompts(questions=topicFor(mode).questions){
     find('.presenter-prompts').replaceChildren();questions.slice(0,3).forEach(text=>{const button=document.createElement('button');button.type='button';button.textContent=text+' ↗';button.addEventListener('click',()=>ask(text));find('.presenter-prompts').append(button);});
   }
   function stageCards(result){
-    const topic=presenterTopics[mode],places=(result?.places||[]).map(place=>resolveSubject(getSubjects(),place)).filter(Boolean).slice(0,3);
+    const topic=topicFor(mode),places=(result?.places||[]).map(place=>resolveSubject(getSubjects(),place)).filter(Boolean).slice(0,3);
     const items=places.length?places.map(place=>({title:place.name,description:place.description,glyph:place.area||'游',image:place.image,question:`请介绍${place.name}，有什么值得了解的？`})):
       topic.cards.map(([title,description,glyph],i)=>({title,description,glyph,question:topic.questions[i]}));
     find('.presenter-cards').replaceChildren();
@@ -128,18 +156,19 @@ export function installPresenter({getMode,getLocale,getLanguagePreference,getPre
     });
   }
   function updateTopic(next){
-    mode=presenterTopics[next]?next:'wuhan';const topic=presenterTopics[mode];dialog.dataset.topic=mode;
+    mode=presenterTopics[next]?next:'wuhan';const topic=topicFor(mode);dialog.dataset.topic=mode;
     find('#presenter-title').textContent=topic.title;find('.presenter-topic-note').textContent=topic.eyebrow;find('.presenter-stage-glyph').textContent=topic.cards[0][2];
     find('.presenter-topics').querySelectorAll('button').forEach(button=>{button.classList.toggle('is-active',button.dataset.topic===mode);button.setAttribute('aria-pressed',String(button.dataset.topic===mode));});
     const saved=session.latestReply(mode);stageCards(saved?.result);showPrompts(saved?.result?.followups?.length?saved.result.followups:topic.questions);
     avatar?.setTopic(mode);transcript.replaceChildren();session.entries(mode).forEach(item=>addTranscript(item.role,item.content,item.result));
     currentResult=saved?.result;currentText=saved?replySpeech(saved.result||{answer:saved.content}):'';currentAudio=saved?.content===topic.greeting&&options().voice==='zh-CN-XiaoyiNeural'&&options().rate===0?`/assets/presenter/voices/${mode}-imperial-v2.mp3`:undefined;currentEmotion=saved?.result?.emotion||'happy';avatar?.setEmotion(currentEmotion);
   }
-  for(const [id,topic]of Object.entries(presenterTopics)){const button=document.createElement('button');button.type='button';button.dataset.topic=id;button.textContent=topic.short;button.addEventListener('click',()=>{if(mode===id)return;cancelRequest();speaker.stop();updateTopic(id);if(!introDone.has(mode))intro();else{find('.presenter-subtitle p').textContent='上次的讲解还在，接着问我，或者再听本区开场。';avatar?.setState('listening');}});find('.presenter-topics').append(button);}
+  const introKey=()=>`${mode}:${getLocale()}`;
+  for(const id of Object.keys(presenterTopics)){const button=document.createElement('button');button.type='button';button.dataset.topic=id;button.textContent=topicFor(id).short;button.addEventListener('click',()=>{if(mode===id)return;cancelRequest();speaker.stop();updateTopic(id);if(!introDone.has(introKey()))intro();else{find('.presenter-subtitle p').textContent=topicFor(mode).greeting;avatar?.setState('listening');}});find('.presenter-topics').append(button);}
   function intro(){
-    const topic=presenterTopics[mode];currentEmotion='happy';
+    const topic=topicFor(mode);currentEmotion='happy';
     stageCards();showPrompts();
-    if(!introDone.has(mode)){record('assistant',topic.greeting);introDone.add(mode);}
+    if(!introDone.has(introKey())){record('assistant',topic.greeting);introDone.add(introKey());}
     const selected=options();say(topic.greeting,undefined,selected.voice==='zh-CN-XiaoyiNeural'&&selected.rate===0?{audioUrl:`/assets/presenter/voices/${mode}-imperial-v2.mp3`}:{});
     avatar?.greet();
   }
@@ -151,8 +180,8 @@ export function installPresenter({getMode,getLocale,getLanguagePreference,getPre
   }
   function open(event){
     if(dialog.open)return;openedBy=event?.currentTarget||entry;updateTopic(getMode());dialog.showModal();document.body.classList.add('presenter-open');loadAvatar();
-    if(!introDone.has(mode))intro();else{find('.presenter-subtitle p').textContent='欢迎回来，上次的讲解还在。想从哪里继续？';avatar?.setState('listening');}
-    fetch('/api/health').then(r=>r.json()).then(value=>{find('.presenter-knowledge').textContent=`${value.documents}份原始资料 · 图文知识库`;if(!value.configured&&!answerModeTouched){find('.presenter-answer-mode select').value='local';notify('当前使用项目资料直答，在线 AI 尚未配置。');}}).catch(()=>{});
+    if(!introDone.has(introKey()))intro();else{find('.presenter-subtitle p').textContent=topicFor(mode).greeting;avatar?.setState('listening');}
+    fetch('/api/health').then(r=>r.json()).then(value=>{find('.presenter-knowledge').textContent=`${t('原始资料')} · ${new Intl.NumberFormat(getLocale()).format(value.documents)}`;if(!value.configured&&!answerModeTouched){find('.presenter-answer-mode select').value='local';notify('资料直答');}}).catch(()=>{});
   }
   function cancelRequest(){turn++;request?.abort();request=null;clearTimeout(requestTimer);clearInterval(pendingTimer);find('.presenter-pending').hidden=true;find('.presenter-form button[type=submit]').disabled=false;find('.presenter-cancel').hidden=true;}
   function close(){cancelRequest();speaker.stop();dialog.close();}
@@ -184,7 +213,7 @@ export function installPresenter({getMode,getLocale,getLanguagePreference,getPre
   find('[data-presenter-play]').addEventListener('click',()=>{if(request)return;if(['speaking','preparing'].includes(speaker.status))speaker.pause();else if(speaker.status==='paused')speaker.resume();else if(currentText)say(currentText,currentResult,currentAudio?{audioUrl:currentAudio}:{});});
   find('[data-presenter-stop]').addEventListener('click',()=>{speaker.stop();find('.presenter-subtitle p').textContent='讲解已停止，想接着听就点“重听本段”。';});
   find('.presenter-intro').addEventListener('click',()=>{if(request)return;intro();});
-  find('.presenter-audition').addEventListener('click',()=>{currentEmotion='serious';say(presenterAudition,undefined,options().voice==='zh-CN-XiaoyiNeural'&&options().rate===0?{audioUrl:'/assets/presenter/voices/audition-imperial-v2.mp3'}:{});});
+  find('.presenter-audition').addEventListener('click',()=>{currentEmotion='serious';say(getLocale()==='zh-CN'?presenterAudition:topicFor(mode).greeting,undefined,getLocale()==='zh-CN'&&options().voice==='zh-CN-XiaoyiNeural'&&options().rate===0?{audioUrl:'/assets/presenter/voices/audition-imperial-v2.mp3'}:{});});
   find('.presenter-auto input').addEventListener('change',event=>{if(!event.target.checked)speaker.stop();saveSettings();});
   find('.presenter-answer-mode select').addEventListener('change',()=>{answerModeTouched=true;saveSettings();notify(localOnly()?'已选择项目资料直答。':'已选择 AI 结合项目资料回答。');});
   for(const selector of ['.presenter-voice','.presenter-rate'])find(selector).addEventListener('change',()=>{speaker.stop();currentAudio=undefined;saveSettings();notify('已调整声音，点“重听本段”试听。');});
@@ -202,5 +231,21 @@ export function installPresenter({getMode,getLocale,getLanguagePreference,getPre
   globalThis.speechSynthesis?.addEventListener('voiceschanged',addBrowserVoices);
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&dialog.open)speaker.pause();});
   window.addEventListener('pagehide',()=>{cancelRequest();speaker.stop();avatar?.dispose();});
-  return {sync(next){entry.querySelector('strong').textContent='让小豚讲解 · '+presenterTopics[next].short;quick.setAttribute('aria-label','让小豚讲解'+presenterTopics[next].short);},open};
+  let lastLocale='';
+  return {sync(next){
+    const locale=getLocale();
+    entry.querySelector('strong').textContent=`${t('小豚讲解')} · ${t(modeKeys[next])}`;
+    entry.querySelector('small').textContent=t('会说、会动，也能回答你的问题');
+    quick.querySelector('span').textContent=t('小豚讲解');
+    quick.setAttribute('aria-label',entry.querySelector('strong').textContent);
+    if(lastLocale!==locale){
+      lastLocale=locale;
+      find('.presenter-topics').querySelectorAll('button').forEach(button=>{button.textContent=topicFor(button.dataset.topic).short;});
+      find('.presenter-voice-settings').hidden=!['zh-CN','en'].includes(locale);
+      find('.presenter-drag-hint').textContent=topicFor(next).eyebrow;
+      find('.presenter-form > div > span').textContent='';
+      if(dialog.open){cancelRequest();speaker.stop();updateTopic(mode);find('.presenter-subtitle p').textContent=topicFor(mode).greeting;}
+      localize(dialog);
+    }
+  },open};
 }

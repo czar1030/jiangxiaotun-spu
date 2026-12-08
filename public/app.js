@@ -13,7 +13,7 @@ import {composerGuidance} from '/composer-guidance.mjs?v=1';
 import {installShellChrome} from '/shell-chrome.mjs?v=4';
 import { recoverReplyFormat } from '/reply-format.mjs?v=1';
 import { installMascotGreeting } from '/mascot-greeting.mjs?v=7';
-import {initLanguages,localize,t,getLocale,getLanguagePreference} from '/i18n.mjs?v=4';
+import {initLanguages,localize,t,getLocale,getLanguagePreference} from './i18n.mjs';
 import {localizedHeadline} from '/hero-languages.mjs?v=2';
 import {installTravelScene} from '/travel-scene.mjs?v=24';
 import {plannerChoices} from '/travel-plan.mjs?v=2';
@@ -91,7 +91,8 @@ const cityExperience=installCityExperience({getState:()=>state,getLocale,getSubj
     if(action.type==='restore')delete message.originalItinerary;
     else if(!message.originalItinerary)message.originalItinerary=structuredClone(message.result.itinerary);
     message.result={...message.result,itinerary:next,meta:{...message.result.meta,journalEdited:action.type!=='restore'}};
-    save();render();
+    const saved=save();render();
+    if(saved)flashDayGuide(index,action.day);
   }});
 const moduleScrolls=installModuleScrolls({getLocale,onAsk:question=>sendQuestion(question)});
 const wuhanStory=installWuhanStory({getLocale,getSubjects:()=>mediaSubjects});
@@ -109,7 +110,31 @@ const sessionLibrary=installSessionLibrary({getWorkspace:()=>chatWorkspace,getLo
   if(!save())return false;
   return persistWorkspace({...chatWorkspace,sessions:chatWorkspace.sessions.map(s=>s.id===chatWorkspace.activeId?{...s,title:name,customTitle:true}:s)});
 }});
-const journeyList=installJourneyList({getSubjects:()=>mediaSubjects,getLocale,getMessages:()=>state.messages,legacyIds:cityExperience.collection(),onCollectionChange:ids=>cityExperience.setCollection(ids),onPlan:question=>{if(busy){toast('请等待当前回答完成，或先取消。');return;}if($('#message-input').value.trim()){toast('清单已保存。请先发送或清空输入框里的草稿，再按清单安排。');return;}setMode('travel');sendQuestion(question);},notify:toast});
+const journeyList=installJourneyList({
+  getSubjects:()=>mediaSubjects,getLocale,getMessages:()=>state.messages,legacyIds:cityExperience.collection(),
+  onCollectionChange:ids=>cityExperience.setCollection(ids),
+  onSaved:id=>flashPlaceGuide(id),
+  onPlan:question=>{
+    if(busy){toast('请等待当前回答完成，或先取消。');return;}
+    if($('#message-input').value.trim()){toast('清单已保存。请先发送或清空输入框里的草稿，再按清单安排。');return;}
+    setMode('travel');sendQuestion(question);
+  },notify:toast
+});
+function flashPlaceGuide(id){
+  const atlas=$('#atlas-dialog'),card=atlas.querySelector(`[data-photo="${id}"]`)?.closest('.place-card');
+  if(atlas.open&&card)atlasMascot.acknowledge(card);
+}
+function flashDayGuide(index,day){
+  const position=state.messages[index]?.result?.itinerary?.days.findIndex(item=>String(item.day)===String(day))??-1;
+  if(position<0)return;
+  const summary=$(`#plan-${index}-day-${position} > summary`);
+  if(!summary)return;
+  const mark=document.createElement('span');
+  mark.className='day-saved-guide';mark.setAttribute('aria-hidden','true');
+  mark.innerHTML='<img src="/assets/jiangxiaotun-v5/planner-peeker-v1.webp" alt="" width="32" height="32"><span>✓</span>';
+  summary.querySelector('h4')?.append(mark);
+  setTimeout(()=>mark.remove(),2400);
+}
 const characterImages = new Map();
 const characterTransitions = new WeakMap();
 function preloadCharacter(url) {
@@ -293,7 +318,7 @@ function messageHtml(message, index) {
   const sources = result.sources || [];
   const illustratedStops = new Set(itinerarySubjects(result.itinerary,mediaSubjects).map(subject=>subject.id));
   const relatedPlaces = result.places.filter(place=>!illustratedStops.has(place.atlasId));
-  const placesLabel=getLocale().startsWith('zh')?'相关地点与图片':'Places & images';
+  const placesLabel=t('相关地点与图片');
   const ai = result.meta?.mode === 'ai';
   const emotion = replyEmotion(message, index);
   return `<article class="message assistant" id="message-${index}" data-emotion="${emotion}"><img class="message-avatar" src="${mascotAsset(emotion, true)}" alt="${escape(t('江小豚'))} · ${escape(t(expressions[emotion].label))}"><div class="message-main"><div class="message-name">江小豚 <span class="message-emotion">${expressions[emotion].label}</span><small>${ai ? escape(t('AI 接待')) + ' · ' + escape(result.meta.model) : '资料直答 · 本地资料'}</small></div>
@@ -310,7 +335,7 @@ function syncComposerGuidance() {
   input.placeholder = guide.placeholder;
   $('#planner-button').hidden = !guide.planner;
   $('.composer-zone .disclaimer').hidden = !guide.planner;
-  const questions = guide.questions.map(question => `<button type="button" data-prompt="${escape(question)}" dir="auto">${escape(question)}<span aria-hidden="true">${getLocale().startsWith('zh')?'问':'Ask'}</span></button>`).join('');
+  const questions = guide.questions.map(question => `<button type="button" data-prompt="${escape(question)}" dir="auto">${escape(question)}<span aria-hidden="true">↗</span></button>`).join('');
   $('#composer-suggestions').innerHTML = questions;
 
 }

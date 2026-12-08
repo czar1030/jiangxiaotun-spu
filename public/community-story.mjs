@@ -1,4 +1,4 @@
-import {getLanguagePreference,setLanguage,t} from '/i18n.mjs?v=2';
+import {getLanguagePreference,setLanguage,t} from './i18n.mjs';
 import {languages} from '/language-core.mjs?v=1';
 import {installInvitationGaze} from '/invitation-gaze.mjs?v=1';
 

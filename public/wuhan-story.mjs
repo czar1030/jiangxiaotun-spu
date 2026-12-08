@@ -1,3 +1,9 @@
+import {t} from './i18n.mjs';
+import {chuCopy} from './chu-scene-copy.mjs';
+import {localizedHeadline} from './hero-languages.mjs';
+import {shellCompanionLine} from './shell-chrome.mjs';
+import {editorialCopy} from './editorial-language-copy.mjs';
+
 // Companion voice: 外冷内热、心地善良；保留小骄傲，用陪伴与体贴表达关心，不嘲讽或催促游客。
 const stories=[
  {key:'poetry',photo:'yellow-crane',place:['黄鹤楼 · 长江之畔','YELLOW CRANE TOWER'],label:['诗意江湖','POETRY'],title:['你读过的诗，\n在这里有了江风。','The poems you know.\nA river breeze you can feel.'],copy:['崔颢的乡愁、李白送别的帆影，都留在了这段江水里。登楼远望，熟悉的诗句，忽然有了可以亲眼看见的模样。','At Yellow Crane Tower, the Yangtze brings the horizon close. The poetry of Cui Hao and Li Bai becomes something you can feel, standing above the river.'],line:['这里的江景，可不是随便挑的。喜欢就多看会儿，我又没催你。','I didn’t pick this view at random. Stay if you like it. I’m not rushing you.'],invite:['我想走进诗里的武汉','Explore Wuhan through poetry'],prompt:['我想走进诗里的武汉，请结合黄鹤楼、晴川阁和古琴台推荐一段有故事、不过度赶路的文化漫游，并说明实际游览提醒。','Suggest a gentle cultural walk through Wuhan’s poetry, including Yellow Crane Tower, Qingchuan Pavilion and Guqin Terrace, with practical visiting advice.']},
@@ -7,7 +13,15 @@ const stories=[
 ];
 
 export function installWuhanStory({getLocale,getSubjects}){
- const tr=pair=>pair[getLocale().startsWith('zh')?0:1];
+ const tr=pair=>getLocale()==='en'?pair[1]:t(pair[0]);
+ const copyFor=(story,index)=>{
+  const current=getLocale(),chu=chuCopy(current),label=t(story.label[0]);
+  if(current==='zh-CN'||current==='en')return {label,title:tr(story.title),description:tr(story.copy),line:tr(story.line),invite:tr(story.invite),place:tr(story.place)};
+  const title=[chu.heading1,label,chu.heading2,label][index];
+  const description=editorialCopy(current).stories[index];
+  const placeNames=['黄鹤楼','武汉长江大桥','吉庆街','光谷'];
+  return {label,title,description,line:shellCompanionLine('wuhan',current),invite:`${t('打开章节')} · ${label}`,place:t(placeNames[index])};
+ };
  const hero=document.querySelector('#city-hero');
  const arrival=document.createElement('div');arrival.className='wuhan-arrival-art';arrival.setAttribute('aria-hidden','true');
  arrival.innerHTML='<img class="wuhan-arrival-photo" src="/assets/wuhan-media/hankou-river.webp" alt="" width="1600" height="1000"><svg class="wuhan-gold-rivers" viewBox="0 0 1200 720" preserveAspectRatio="none"><defs><linearGradient id="wuhan-river-gold"><stop stop-color="#6f947f" stop-opacity="0"/><stop offset=".42" stop-color="#cab47a"/><stop offset=".62" stop-color="#ffdf9e"/><stop offset="1" stop-color="#9eac76" stop-opacity="0"/></linearGradient></defs><path d="M-100 550 C180 360 260 760 610 510 S1000 190 1320 360"/><path d="M-80 574 C220 390 270 780 630 530 S1040 220 1320 388"/><path class="gold-flow" d="M-100 550 C180 360 260 760 610 510 S1000 190 1320 360"/></svg>';
@@ -27,14 +41,15 @@ export function installWuhanStory({getLocale,getSubjects}){
   section.querySelectorAll('[data-story-photo]').forEach((img,i)=>img.classList.toggle('is-active',i===index));
   section.querySelectorAll('[data-story-beat]').forEach((beat,i)=>beat.classList.toggle('is-current',i===index));
   section.dataset.chapter=stories[index].key;
+  const localized=copyFor(stories[index],index);
   section.querySelectorAll('[data-story-jump]').forEach((b,i)=>{if(i===index)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
   heroLinks.forEach(link=>{if(link.dataset.wuhanStoryLink===stories[index].key)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});
   section.querySelector('[data-story-current]').textContent=`0${index+1}`;
-  section.querySelector('[data-story-place]').textContent=tr(stories[index].place);
-  section.querySelector('[data-story-whisper]').textContent=tr(stories[index].line);
+  section.querySelector('[data-story-place]').textContent=localized.place;
+  section.querySelector('[data-story-whisper]').textContent=localized.line;
   const subject=getSubjects().find(s=>s.id===stories[index].photo),source=section.querySelector('[data-story-source]');
-  source.href=stories[index].imageSource||subject?.factUrl||'/materials/武汉概览.pdf';source.textContent=tr(['文史资料 ↗','Story sources ↗']);
-  const photoSource=section.querySelector('[data-story-photo-source]');photoSource.href=stories[index].imageSource||subject?.image?.sourceUrl||source.href;photoSource.textContent=tr(['影像来源 ↗','Photo source ↗']);
+  source.href=stories[index].imageSource||subject?.factUrl||'/materials/武汉概览.pdf';source.textContent=t('原始资料 ↗');
+  const photoSource=section.querySelector('[data-story-photo-source]');photoSource.href=stories[index].imageSource||subject?.image?.sourceUrl||source.href;photoSource.textContent=t('图片来源与大图 ↗');
  }
  function track(){
   frame=0;if(mode!=='wuhan'||section.hidden)return;
@@ -70,20 +85,23 @@ export function installWuhanStory({getLocale,getSubjects}){
   const pet=document.querySelector('#mascot-pet');
   if(pet.dataset.storyLine){delete pet.dataset.storyLine;document.dispatchEvent(new Event('wuhan-story-presence'));}
   if(mode==='wuhan'){
-   if(current.startsWith('zh')){
-    document.querySelector('#hero-title').innerHTML='来武汉，<br>赴一场<span class="wuhan-gold-word">江湖。</span>';
-    document.querySelector('#hero-description').textContent='为千年的诗意，为敢向前的勇气。也为一碗热干面、一程有人陪的江风。';
-    document.querySelector('[data-chu-copy="note"]').textContent='不必一次走遍，先找到让你心动的那个瞬间。';
+   if(current==='zh-CN'||current==='zh-TW'){
+    const traditional=current==='zh-TW';
+    document.querySelector('#hero-title').innerHTML=traditional?'來武漢，<br>赴一場<span class="wuhan-gold-word">江湖。</span>':'来武汉，<br>赴一场<span class="wuhan-gold-word">江湖。</span>';
+    document.querySelector('#hero-description').textContent=traditional?'為千年的詩意，為敢向前的勇氣。也為一碗熱乾麵、一程有人陪的江風。':'为千年的诗意，为敢向前的勇气。也为一碗热干面、一程有人陪的江风。';
+    document.querySelector('[data-chu-copy="note"]').textContent=traditional?'不必一次走遍，先找到讓你心動的那一刻。':'不必一次走遍，先找到让你心动的那个瞬间。';
    }
   }
   if(locale!==current){locale=current;
-   section.querySelector('#wuhan-story-title').textContent=tr(['总有一个瞬间，\n让你想来武汉。','A moment that makes you\nwant to be here.']);
-   section.querySelector('[data-story-intro]').textContent=tr(['一座城的答案，不只在地标里。\n也在你与它相遇的那一刻。','A city is more than its landmarks.\nDiscover what it means to you.']);
-   heroLinks.forEach(link=>{const story=stories.find(story=>story.key===link.dataset.wuhanStoryLink);link.querySelector('strong').textContent=tr(story.label);link.querySelector('small').textContent=story.label[1];});
-   stories.forEach((s,i)=>{section.querySelector(`[data-story-label="${i}"]`).textContent=tr(s.label);section.querySelector(`[data-story-title="${i}"]`).textContent=tr(s.title);section.querySelector(`[data-story-copy="${i}"]`).textContent=tr(s.copy);const entry=section.querySelector(`[data-story-open="${i}"]`);entry.querySelector('[data-story-entry-label]').textContent=tr(s.invite);entry.querySelector('[data-story-entry-note]').textContent=tr(['展开'+['诗意','历史','风味','新生'][i]+'长卷 · 0'+(i+1),'OPEN CHAPTER · 0'+(i+1)]);entry.href='/wuhan-'+s.key+'.html';});
-   section.querySelector('[data-story-companion-name]').textContent=tr(['江小豚 · 江城大小姐','Xiaotun · Wuhan’s spirited young lady']);
-   section.querySelector('[data-story-ending]').textContent=tr(['心动的地方，就是出发的理由。','A place that moves you is a reason to go.']);
-   section.querySelector('[data-story-to-plan]').textContent=tr(['把心动，写进我的旅行 ↗','Turn inspiration into my trip ↗']);
+   const chinese=current==='zh-CN',english=current==='en',chu=chuCopy(current);
+   section.querySelector('.wuhan-story-eyebrow').textContent=chinese||english?'A CITY WORTH FEELING / WUHAN':t('认识武汉');
+   section.querySelector('#wuhan-story-title').textContent=chinese||english?tr(['总有一个瞬间，\n让你想来武汉。','A moment that makes you\nwant to be here.']):localizedHeadline(current,'wuhan')?.join('\n')||chu.atlas;
+   section.querySelector('[data-story-intro]').textContent=chinese||english?tr(['一座城的答案，不只在地标里。\n也在你与它相遇的那一刻。','A city is more than its landmarks.\nDiscover what it means to you.']):chu.note;
+   heroLinks.forEach(link=>{const i=stories.findIndex(story=>story.key===link.dataset.wuhanStoryLink);link.querySelector('strong').textContent=copyFor(stories[i],i).label;link.querySelector('small').textContent=chinese||english?stories[i].label[1]:'';});
+   stories.forEach((s,i)=>{const localized=copyFor(s,i);section.querySelector(`[data-story-label="${i}"]`).textContent=localized.label;section.querySelector(`[data-story-title="${i}"]`).textContent=localized.title;section.querySelector(`[data-story-copy="${i}"]`).textContent=localized.description;const entry=section.querySelector(`[data-story-open="${i}"]`);entry.querySelector('[data-story-entry-label]').textContent=localized.invite;entry.querySelector('[data-story-entry-note]').textContent=chinese?`展开${['诗意','历史','风味','新生'][i]}长卷 · 0${i+1}`:`${t(current==='zh-TW'?'打开章节':'原文为简体中文')} · 0${i+1}`;entry.href='/wuhan-'+s.key+'.html';});
+   section.querySelector('[data-story-companion-name]').textContent=chu.guide;
+   section.querySelector('[data-story-ending]').textContent=chinese||english?tr(['心动的地方，就是出发的理由。','A place that moves you is a reason to go.']):chu.lead;
+   section.querySelector('[data-story-to-plan]').textContent=t('旅行规划')+' ↗';
   }
   delete section.dataset.ready;highlight(active);
   const collection=document.querySelector('.city-experience');if(mode==='wuhan'&&collection?.parentElement===hero.parentElement&&collection.previousElementSibling!==section)section.after(collection);

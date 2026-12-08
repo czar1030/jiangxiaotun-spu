@@ -54,5 +54,14 @@ export function installAtlasMascot({reducedMotion}) {
     guide.classList.remove('is-ready');
   });
   reducedMotion.addEventListener('change', () => { destination = null; sync({animate:false}); });
-  return {sync};
+  function acknowledge(card){
+    if(!dialog.open||!card)return;
+    card.querySelector('.atlas-saved-guide')?.remove();
+    const mark=document.createElement('span');
+    mark.className='atlas-saved-guide';mark.setAttribute('aria-hidden','true');
+    mark.innerHTML='<img src="/assets/jiangxiaotun-v5/planner-peeker-v1.webp" alt="" width="32" height="32"><span>✓</span>';
+    card.querySelector('.place-card-copy')?.append(mark);
+    setTimeout(()=>mark.remove(),2400);
+  }
+  return {sync,acknowledge};
 }

@@ -1,6 +1,9 @@
-import {languages,normalizeLocale} from '/language-core.mjs?v=1';
+import {languages,normalizeLocale} from './language-core.mjs';
+import {extraUiCopy} from './ui-language-copy.mjs';
+import {localizedUtility} from './editorial-language-copy.mjs';
+import {settingsUiCopy} from './settings-language-copy.mjs';
 const STORE='jiang-xiaotun-language-v1';
-const native=normalizeLocale(navigator.language);
+const native=normalizeLocale(globalThis.navigator?.language);
 let preference='auto';
 try { const saved=localStorage.getItem(STORE); if(saved==='auto'||languages.some(l=>l.code===saved))preference=saved; } catch {}
 let locale=preference==='auto'?native:preference, dictionary={}, revision=0;
@@ -9,17 +12,28 @@ export const getLocale=()=>locale;
 export const getLanguagePreference=()=>preference;
 export function t(key){
   if(locale==='zh-CN'||typeof key!=='string')return key;
-  if(dictionary[key])return dictionary[key];
-  const decorated=key.match(/^(.+?)(\s*[↗→↖←])$/u);
-  return decorated&&dictionary[decorated[1].trim()]?dictionary[decorated[1].trim()]+decorated[2]:key;
+  const lookup=source=>extraUiCopy(locale,source)??localizedUtility(locale,source)??settingsUiCopy(locale,source)??dictionary[source];
+  const direct=lookup(key);
+  if(direct)return direct;
+  const decorated=key.match(/^(.+?)(\s*[↗→↖←↓＋▶↻])$/su);
+  if(!decorated)return key;
+  const translated=lookup(decorated[1].trim());
+  return translated?translated+decorated[2]:key;
 }
 export function translateFor(pack,key) {return pack?.[key]||key;}
 async function load(code){
   if(code==='zh-CN')return {};
   if(packs.has(code))return packs.get(code);
-  const response=await fetch(`/locales/${encodeURIComponent(code)}.json?v=6`);
+  const response=await fetch(`/locales/${encodeURIComponent(code)}.json`);
   if(!response.ok)throw new Error('Language pack unavailable');
-  const pack=await response.json();packs.set(code,pack);return pack;
+  const primary=await response.json();
+  let pack=primary;
+  if(code==='zh-TW'){
+    const editorial=await fetch('/locales/zh-TW-editorial.json');
+    if(!editorial.ok)throw new Error('Traditional Chinese editorial pack unavailable');
+    pack={...(await editorial.json()),...primary};
+  }
+  packs.set(code,pack);return pack;
 }
 const excluded=el=>!el||!!el.closest('script,style,svg,[data-no-i18n],.message.user,.message.assistant .bubble,.source-details blockquote,.source-details-body a,.photo-context');
 function textNode(node){
@@ -55,7 +69,10 @@ export async function setLanguage(value){
   const selected=value==='auto'?'auto':normalizeLocale(value);
   const code=selected==='auto'?native:selected, ticket=++revision;
   let next;
-  try{next=await load(code);}catch{throw new Error(t('语言包加载失败，请稍后重试。'));}
+  try{next=await load(code);}catch{
+    if(ticket!==revision)return;
+    throw new Error(t('语言包加载失败，请稍后重试。'));
+  }
   if(ticket!==revision)return;
   preference=selected;locale=code;dictionary=next;
   try{localStorage.setItem(STORE,preference);}catch{}

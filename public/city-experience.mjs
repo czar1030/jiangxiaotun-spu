@@ -1,5 +1,8 @@
 import {cleanPreferences,suggestPreferences,weatherIntent,cityAnchors,sceneLocations,journalChecks} from './experience-core.mjs';
 import {weatherEditions,weatherSelection,weatherPlanPrompt,weatherPlaceIds,legacyWeatherPlaces} from './weather-curation.mjs?v=1';
+import {t} from './i18n.mjs';
+import {travelCopy} from './travel-copy.mjs';
+import {shellCompanionLine} from './shell-chrome.mjs';
 
 const STORE='jiangxiaotun-companion-v1';
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,7 +14,15 @@ export function installCityExperience({getState,getLocale,getSubjects=()=>[],onA
   let collection=new Set(),sceneKey='east-lake-greenway',photoSlot=0,photoRequest=0,photoSource='',listEdition='';
   try {const saved=JSON.parse(localStorage.getItem(STORE));profile=cleanPreferences(saved?.preferences);visited=new Set((saved?.visited||[]).filter(m=>stages.includes(m)));motif=typeof saved?.motif==='string'?saved.motif.slice(0,80):'';idea=typeof saved?.idea==='string'?saved.idea.slice(0,200):'';}catch{}
   try {collection=new Set((JSON.parse(localStorage.getItem(STORE))?.collection||[]).map(key=>legacyWeatherPlaces[key]||key).filter(key=>weatherPlaceIds.has(key)));}catch{}
-  const text=(zh,en)=>getLocale().startsWith('zh')?zh:en;
+  const text=(zh,en)=>getLocale()==='en'?en:t(zh);
+  const curated=()=>['zh-CN','zh-TW','en'].includes(getLocale());
+  const labels=()=>travelCopy(getLocale());
+  const weatherLabel=value=>t({clear:'晴天',rain:'雨天',snow:'雪天'}[value]);
+  const translated=(original,fallback='')=>{const localized=t(original);return localized===original&&!curated()?fallback:localized;};
+  const placeBlurb=p=>{
+    const subject=getSubjects().find(item=>item.id===p.id);
+    return text(p.reason,p.enReason)===p.reason&&!curated() ? translated(subject?.description||'',labels().lead) : text(p.reason,p.enReason);
+  };
   const write=()=>{try{localStorage.setItem(STORE,JSON.stringify({preferences:profile,visited:[...visited],motif,idea,collection:[...collection]}));}catch{notify('偏好未能保存，请检查浏览器存储设置。');}};
   const card=document.createElement('section');card.className='city-experience';card.dataset.noI18n='';card.setAttribute('aria-label','与江小豚一起走进武汉');
   card.innerHTML=`<header class="experience-header"><div class="experience-heading"><span class="experience-eyebrow"><b aria-hidden="true">游</b> WUHAN / WEATHER & WANDER</span><h2 data-exp-title></h2><p data-exp-line></p></div><div class="experience-header-actions"><span class="experience-ai-mark"><i></i> WITH JIANGXIAOTUN</span><button class="experience-memory" data-memory-open><span aria-hidden="true">✧</span><span data-memory-label></span></button><button class="experience-expand" data-experience-expand aria-expanded="false"></button></div></header>
@@ -37,56 +48,69 @@ export function installCityExperience({getState,getLocale,getSubjects=()=>[],onA
   const memory=document.createElement('dialog');memory.className='companion-memory-dialog';memory.dataset.noI18n='';memory.innerHTML=`<form method="dialog"><button class="memory-close" aria-label="关闭偏好设置" value="close">×</button></form><span class="experience-eyebrow">LITTLE THINGS, REMEMBERED</span><h2></h2><p data-memory-description></p><form data-memory-form><label><span data-memory-field="pace"></span><input name="pace" maxlength="120"></label><label><span data-memory-field="interests"></span><input name="interests" maxlength="120"></label><label><span data-memory-field="lodging"></span><input name="lodging" maxlength="120"></label><label><span data-memory-field="companions"></span><input name="companions" maxlength="120"></label><div class="memory-actions"><button type="button" data-memory-suggest></button><button type="submit" class="memory-save"></button></div></form><button class="memory-forget" data-memory-forget></button><p class="memory-status" role="status"></p>`;document.body.append(memory);
   function openMemory(){
     memory.querySelector('h2').textContent=text('让小豚记住你的喜欢。','Let me remember your preferences.');
-    memory.querySelector('[data-memory-description]').textContent=text('你确认保存后才会记住。偏好存于此浏览器，提问时作为参考发给 AI；随时可修改或清除。','Saved only after you confirm, in this browser. Preferences accompany AI requests and can be edited or removed.');
-    const labels={pace:text('喜欢的节奏','Your pace'),interests:text('感兴趣的事','Interests'),lodging:text('常用住宿区域','Usual accommodation area'),companions:text('常见同行人','Usual companions')};
+    memory.querySelector('.experience-eyebrow').textContent=t('江小豚');
+    memory.querySelector('h2').textContent=t('记住我的喜欢');
+    memory.querySelector('.memory-close').setAttribute('aria-label',t('记住我的喜欢'));
+    memory.querySelector('[data-memory-description]').textContent=t('浏览器会保存你的偏好；在线回答可参考这些偏好。');
+    const labels={pace:t('喜欢的节奏'),interests:t('感兴趣的事'),lodging:t('住宿区域'),companions:t('同行人')};
     for(const [key,label]of Object.entries(labels)){memory.querySelector(`[data-memory-field="${key}"]`).textContent=label;memory.querySelector(`[name="${key}"]`).value=profile[key]||'';}
-    memory.querySelector('[data-memory-suggest]').textContent=text('从我的对话填入，供我确认','Suggest from my messages');
-    memory.querySelector('.memory-save').textContent=text('确认，记住这些','Save my preferences');
-    memory.querySelector('[data-memory-forget]').textContent=text('清除已记住的偏好','Forget saved preferences');
+    memory.querySelector('[data-memory-suggest]').textContent=t('从对话提取偏好');
+    memory.querySelector('.memory-save').textContent=t('保存偏好');
+    memory.querySelector('[data-memory-forget]').textContent=t('清除偏好');
     memory.querySelector('.memory-status').textContent='';memory.showModal();
   }
   memory.querySelector('[data-memory-suggest]').onclick=()=>{const suggested=suggestPreferences(getState().messages);for(const key of Object.keys(suggested))memory.querySelector(`[name="${key}"]`).value=suggested[key];memory.querySelector('.memory-status').textContent=text('已填入建议，检查后点击保存才会记住。','Suggestions filled. Review and save to remember.');};
   memory.querySelector('[data-memory-form]').onsubmit=event=>{event.preventDefault();profile=cleanPreferences(Object.fromEntries(new FormData(event.target)));write();memory.close();sync();notify(text('记住了，下次按你的节奏来。','Saved. Next time, at your pace.'));};
   memory.querySelector('[data-memory-forget]').onclick=()=>{profile={};write();memory.close();sync();notify(text('已清除保存的偏好。','Saved preferences removed.'));};
-  const isChinese=()=>getLocale().startsWith('zh');
   const currentSelection=()=>weatherSelection(weather,sceneKey);
   const placeName=id=>{
     const p=Object.values(weatherEditions).flatMap(e=>e.places).find(p=>p.id===id);
-    return p?(isChinese()?p.name:p.en):getSubjects().find(s=>s.id===id)?.name||id;
+    return p?text(p.name,p.en):t(getSubjects().find(s=>s.id===id)?.name||id);
   };
   function paintRecommendations(){
     const {edition}=currentSelection(),key=weather+':'+getLocale();
     if(listEdition===key)return;
     listEdition=key;
-    card.querySelector('.experience-locations').innerHTML=edition.places.map((p,i)=>`<button class="experience-location" data-city-place="${p.id}" aria-pressed="false"><span class="experience-location-photo"><img src="/assets/wuhan-media/${p.id}.webp" alt="${escape(isChinese()?p.name:p.en)}" width="240" height="180" loading="lazy"></span><span class="experience-location-copy"><small>0${i+1}</small><strong>${escape(isChinese()?p.name:p.en)}</strong><span class="experience-location-kind">${escape(isChinese()?p.mood:p.area+' / '+edition.enLabel)}</span><span class="experience-location-reason">${escape(isChinese()?p.reason:p.enReason)}</span></span><span class="experience-location-arrow" aria-hidden="true">↗</span><span class="experience-collected-mark" aria-hidden="true">✧</span></button>`).join('');
+    card.querySelector('.experience-locations').innerHTML=edition.places.map((p,i)=>`<button class="experience-location" data-city-place="${p.id}" aria-pressed="false"><span class="experience-location-photo"><img src="/assets/wuhan-media/${p.id}.webp" alt="${escape(placeName(p.id))}" width="240" height="180" loading="lazy"></span><span class="experience-location-copy"><small>0${i+1}</small><strong>${escape(placeName(p.id))}</strong><span class="experience-location-kind">${escape(translated(p.area,weatherLabel(weather)))}</span><span class="experience-location-reason">${escape(placeBlurb(p))}</span></span><span class="experience-location-arrow" aria-hidden="true">↗</span><span class="experience-collected-mark" aria-hidden="true">✧</span></button>`).join('');
   }
   function paintPreview() {
     const {edition,place:p}=currentSelection();sceneKey=p.id;
     paintRecommendations();
     const subject=getSubjects().find(s=>s.id===p.id),index=edition.places.indexOf(p);
     const source=subject?.image?.src||'/assets/wuhan-media/'+p.id+'.webp';
-    card.querySelector('[data-photo-title]').textContent=isChinese()?p.name:p.en;
-    card.querySelector('[data-photo-area]').textContent=isChinese()?`${p.area} / ${p.mood}`:edition.enLabel;
-    card.querySelector('[data-photo-description]').textContent=isChinese()?p.reason:p.enReason;
-    card.querySelector('[data-photo-index]').textContent=`${edition.number} — 0${index+1} / ${edition.kicker}`;
-    card.querySelector('[data-scene-ask]').textContent=text('问小豚 · 这里的故事','Ask Xiaotun · Its story');
-    card.querySelector('[data-scene-collect]').textContent=collection.has(p.id)?text('已收进漫游 ✓','Collected ✓'):text('收进我的漫游 ＋','Add to my journey ＋');
+    card.querySelector('[data-photo-title]').textContent=placeName(p.id);
+    card.querySelector('[data-photo-area]').textContent=`${translated(p.area,weatherLabel(weather))} · ${weatherLabel(weather)}`;
+    card.querySelector('[data-photo-description]').textContent=placeBlurb(p);
+    card.querySelector('[data-photo-index]').textContent=`${edition.number} / 0${index+1}`;
+    card.querySelector('[data-scene-ask]').textContent=t('问小豚');
+    card.querySelector('[data-scene-collect]').textContent=collection.has(p.id)?`${t('已收进漫游')} ✓`:`${t('收进我的漫游')} ＋`;
     card.querySelector('[data-scene-collect]').setAttribute('aria-pressed',String(collection.has(p.id)));
-    card.querySelector('[data-curation-title]').textContent=text('这份天气，适合去这里。','Places for this kind of day.');
-    card.querySelector('[data-collection-count]').textContent=text(`已收集 ${collection.size} 处心动`,`Collected ${collection.size} places`);
+    card.querySelector('[data-curation-title]').textContent=t('相关地点');
+    card.querySelector('[data-collection-count]').textContent=`${t('我的旅行清单')} · ${collection.size}`;
     card.querySelectorAll('[data-city-place]').forEach(b=>{const active=b.dataset.cityPlace===p.id;b.classList.toggle('is-selected',active);b.classList.toggle('is-collected',collection.has(b.dataset.cityPlace));b.setAttribute('aria-pressed',String(active));});
-    card.querySelector('[data-outing-kicker]').textContent=text('一段顺路的小时光','A LITTLE TIME, WELL SPENT');
-    card.querySelector('[data-outing-title]').textContent=text(`就从${p.name}出发。`,`Start with ${p.en}.`);
-    card.querySelector('[data-outing-stops]').innerHTML=(isChinese()?p.route:p.enRoute).map((stop,i)=>`<li><span>0${i+1}</span><strong>${escape(stop)}</strong></li>`).join('');
-    card.querySelector('[data-access-label]').textContent=text('怎么去','GETTING THERE');
-    card.querySelector('[data-note-label]').textContent=text('小豚叮嘱','A LITTLE NOTE');
-    card.querySelector('[data-outing-access]').textContent=isChinese()?p.access:p.enAccess;
-    card.querySelector('[data-outing-note]').textContent=isChinese()?p.note:p.enNote;
-    card.querySelector('[data-route-status]').textContent=text('点一处换个视角；喜欢的，就留给下一程。','Choose a view. Keep a favourite for your next journey.');
+    card.querySelector('[data-outing-kicker]').textContent=t('游玩建议');
+    card.querySelector('[data-outing-title]').textContent=placeName(p.id);
+    const stops=(getLocale()==='en'?p.enRoute:p.route.map(stop=>translated(stop))).filter(Boolean);
+    card.querySelector('[data-outing-stops]').innerHTML=stops.map((stop,i)=>`<li><span>0${i+1}</span><strong>${escape(stop)}</strong></li>`).join('');
+    card.querySelector('[data-access-label]').textContent=t('怎么去');
+    card.querySelector('[data-note-label]').textContent=t('小豚叮嘱');
+    card.querySelector('[data-outing-access]').textContent=text(p.access,p.enAccess)===p.access&&!curated()?labels().note:text(p.access,p.enAccess);
+    card.querySelector('[data-outing-note]').textContent=text(p.note,p.enNote)===p.note&&!curated()?t('行程与费用供参考；营业、预约、天气及票务请以官方实时信息为准。'):text(p.note,p.enNote);
+    const outing=card.querySelector('.experience-outing');
+    let original=outing.querySelector('.experience-original');
+    if(!original){
+      original=document.createElement('details');original.className='experience-original';
+      const summary=document.createElement('summary'),body=document.createElement('p');body.lang='zh-CN';
+      original.append(summary,body);outing.append(original);
+    }
+    original.hidden=curated();
+    original.querySelector('summary').textContent=t('原文为简体中文');
+    original.querySelector('p').textContent=[p.route.join(' → '),p.access,p.note].join(' · ');
+    card.querySelector('[data-route-status]').textContent='';
     if(source!==photoSource){
       photoSource=source;const ticket=++photoRequest;
       const layers=[...card.querySelectorAll('[data-experience-photo]')],next=1-photoSlot;
-      layers[next].src=source;layers[next].alt=(isChinese()?p.name:p.en)+text('实景资料照片',' reference photograph');
+      layers[next].src=source;layers[next].alt=`${placeName(p.id)} · ${t('实景照片')}`;
       layers[next].decode().then(()=>{if(ticket!==photoRequest)return;layers[next].classList.add('is-visible');layers[next].setAttribute('aria-hidden','false');layers[photoSlot].classList.remove('is-visible');layers[photoSlot].setAttribute('aria-hidden','true');photoSlot=next;}).catch(()=>{if(ticket===photoRequest)photoSource='';});
     }
   }
@@ -99,23 +123,23 @@ export function installCityExperience({getState,getLocale,getSubjects=()=>[],onA
     card.querySelectorAll('[data-scene-weather]').forEach(b=>{
       const e=weatherEditions[b.dataset.sceneWeather];
       b.setAttribute('aria-pressed',String(b.dataset.sceneWeather===value));
-      b.querySelector('strong').textContent=isChinese()?e.label:e.enLabel;
-      b.querySelector('.weather-choice-copy small').textContent=text({clear:'江湖开阔 · 向光而行',rain:'旧巷听雨 · 文脉深处',snow:'近岸赏雪 · 暖馆歇脚'}[b.dataset.sceneWeather],{clear:'LAKES & OPEN VIEWS',rain:'OLD STREETS & CULTURE',snow:'WINTER VIEWS & WARM STOPS'}[b.dataset.sceneWeather]);
+      b.querySelector('strong').textContent=curated()?text(e.label,e.enLabel):weatherLabel(b.dataset.sceneWeather);
+      b.querySelector('.weather-choice-copy small').textContent=labels()[{clear:'river',rain:'food',snow:'slow'}[b.dataset.sceneWeather]];
     });
-    card.querySelector('[data-edition-kicker]').textContent=edition.kicker;
-    card.querySelector('[data-edition-title]').textContent=isChinese()?edition.title:edition.enTitle;
-    card.querySelector('[data-edition-intro]').textContent=isChinese()?edition.intro:edition.enIntro;
+    card.querySelector('[data-edition-kicker]').textContent=t('天气预览');
+    card.querySelector('[data-edition-title]').textContent=curated()?text(edition.title,edition.enTitle):weatherLabel(value);
+    card.querySelector('[data-edition-intro]').textContent=curated()?text(edition.intro,edition.enIntro):labels().lead;
     card.querySelector('[data-edition-mark]').textContent=edition.glyph;
-    card.querySelector('[data-weather-note]').textContent=text('景点实景资料图 · 并非即时天气画面','Reference photography · not a live weather view');
-    card.querySelector('[data-guide-caption]').textContent=isChinese()?edition.guide:edition.enGuide;
-    card.querySelector('[data-weather-plan]').textContent=text(`问小豚 · 安排${{clear:'晴天',rain:'雨天',snow:'雪天'}[value]}旅行`,`Ask Xiaotun · Plan my ${value==='clear'?'sunny-day':value==='rain'?'rainy-day':'snow-day'} trip`);
+    card.querySelector('[data-weather-note]').textContent=`${t('实景照片')} · ${t('天气预览')}`;
+    card.querySelector('[data-guide-caption]').textContent=curated()?text(edition.guide,edition.enGuide):shellCompanionLine('travel',getLocale());
+    card.querySelector('[data-weather-plan]').textContent=`${t('问小豚')} · ${weatherLabel(value)}`;
     paintPreview();
   }
   function focus(name,element) {
     const {edition}=currentSelection(),choice=edition.places.find(p=>p.name===name||p.en===name||p.id===name),anchor=cityAnchors.find(a=>a.match.test(name));
-    selected=choice?(isChinese()?choice.name:choice.en):name;
+    selected=choice?placeName(choice.id):name;
     if(choice){sceneKey=choice.id;paintPreview();}
-    card.querySelector('[data-selection]').textContent=text('小豚正在看：','Looking at: ')+selected;
+    card.querySelector('[data-selection]').textContent=`${t('相关地点')} · ${selected}`;
     const pet=document.querySelector('#mascot-pet'),rect=element?.getBoundingClientRect();
     if(pet)pet.dataset.attention=rect?(rect.left+rect.width/2<innerWidth*.6?'-1':'1'):(anchor&&anchor.x<600?'-1':'1');
     card.querySelector('.experience-guide').dataset.look=anchor&&anchor.x<600?'left':'right';
@@ -208,10 +232,13 @@ export function installCityExperience({getState,getLocale,getSubjects=()=>[],onA
     if(question!==lastQuestion){const described=weatherIntent(question);if(described)setWeather(described,'dialogue');lastQuestion=question;}
     card.dataset.mode=state.mode;card.dataset.pending=String(pending);
     const hasMemory=Object.keys(profile).length>0;
-    card.querySelector('[data-exp-title]').textContent=text('让天气，带你读武汉。','Let the weather lead you into Wuhan.');
-    card.querySelector('[data-experience-expand]').textContent=text(card.dataset.expanded==='true'?'收起画卷':'展开画卷',card.dataset.expanded==='true'?'Close collection':'Open collection');
-    const lines={wuhan:text('从一段文脉，到一口烟火，找到你喜欢的武汉。','Find your Wuhan, through stories and everyday life.'),travel:text('把愿望放进地图，把从容留在旅途中。','Put your wishes on the map. Leave room to slow down.'),community:text('从喜欢这座城市，到遇见一起创造的人。','From discovering a city to meeting its creators.'),saig:text('把一路的好奇，变成你自己的 AI 作品。','Turn your curiosity into your own AI creation.')};
-    card.querySelector('[data-exp-line]').textContent=pending?text('小豚正在整理你的想法，稍后一起看看。','Gathering your ideas. We will explore them together.'):text('同一座江城，三种出发的心情。选个天气，看看这次去哪儿。','One city, three moods for a day out. Choose the weather and find your next stop.');
+    card.querySelector('[data-exp-title]').textContent=t('天气预览');
+    card.querySelector('.experience-heading .experience-eyebrow').textContent=t('武汉');
+    card.querySelector('.experience-ai-mark').textContent=t('江小豚');
+    card.querySelector('.experience-curation-heading .experience-eyebrow').textContent=t('景点');
+    card.querySelector('.experience-bridge .experience-eyebrow').textContent='SPU';
+    card.querySelector('[data-experience-expand]').textContent=t(card.dataset.expanded==='true'?'收起展示':'展开展示');
+    card.querySelector('[data-exp-line]').textContent=pending?t('查阅资料中'):labels().lead;
     const subject=motif||text('武汉的文化与生活','Wuhan culture and local life');
     const bridges={
       wuhan:[text('把这段好奇，带进旅行。','Bring your curiosity along.'),text('遇见喜欢的景点后，小豚会把这份好奇带进你的旅行安排。','Choose a place that speaks to you, then weave it into your trip.'),text('围绕喜欢的风景安排旅行','Plan around what I love')],
@@ -219,16 +246,16 @@ export function installCityExperience({getState,getLocale,getSubjects=()=>[],onA
       community:[text('给你的想法，一个起点。','Give your idea a beginning.'),text('把城市里的发现变成接待员的一项特色：讲故事、做文化卡片，或帮助游客慢慢探索。','Turn a city discovery into a concierge feature: storytelling, cultural cards or thoughtful exploration.'),text('带着想法，了解 SAIG','Take my idea to SAIG')],
       saig:[text('从一个喜欢，走到真实作品。','From curiosity to a real creation.'),text(idea?`你的起点：${idea}。以城市 AI 接待员为核心，保留四项必备功能，再加入自己的特色。`:'以城市 AI 接待员为核心，保留四项比赛必备功能，把一路的好奇做成自己的特色。',idea?`Your starting point: ${idea}. Keep all four required concierge functions and add your own distinctive feature.`:'Build on all four required city concierge functions, adding a feature inspired by your discoveries.'),text('整理我的参赛起点','Outline my entry')]
     };
-    const bridge=bridges[state.mode];card.querySelector('[data-bridge-title]').textContent=bridge[0];card.querySelector('[data-bridge-copy]').textContent=bridge[1];card.querySelector('[data-bridge-next]').textContent=bridge[2]+' ↗';
+    const bridge=curated()?bridges[state.mode]:[t('探索 SPU 社区'),shellCompanionLine('community',getLocale()),t('参与方式')];card.querySelector('[data-bridge-title]').textContent=bridge[0];card.querySelector('[data-bridge-copy]').textContent=bridge[1];card.querySelector('[data-bridge-next]').textContent=bridge[2]+' ↗';
     card.querySelector('.experience-idea').hidden=state.mode!=='community';card.querySelector('[data-idea-label]').textContent=text('我的城市接待员创意','My city concierge idea');
     const ideaInput=card.querySelector('.experience-idea input');if(document.activeElement!==ideaInput)ideaInput.value=idea;ideaInput.placeholder=text(`例如：让接待员讲述${subject}的故事`,`For example: tell the stories of ${subject}`);
-    card.querySelector('[data-memory-label]').textContent=text(hasMemory?'小豚记得':'记住我的喜欢',hasMemory?'My preferences':'Remember my preferences');
-    const names=[text('发现江城','Discover'),text('走进风景','Explore'),text('遇见同路人','Meet creators'),text('创造新可能','Create')];
+    card.querySelector('[data-memory-label]').textContent=t('记住我的喜欢')+(hasMemory?' ✓':'');
+    const names=['认识武汉','旅行规划','探索 SPU 社区','SAIG 赛事指南'].map(t);
     card.querySelectorAll('[data-story-mode]').forEach((b,i)=>{b.querySelector('span').textContent=names[i];b.classList.toggle('is-current',b.dataset.storyMode===state.mode);b.classList.toggle('is-visited',visited.has(b.dataset.storyMode));b.setAttribute('aria-current',b.dataset.storyMode===state.mode?'step':'false');});
     setWeather(weather,weatherSource);
     const result=state.messages.findLast(m=>m.role==='assistant')?.result;
     const anchors=sceneLocations(result);card.querySelectorAll('[data-city-place]').forEach(b=>b.classList.toggle('is-in-route',anchors.some(a=>a.match.test(placeName(b.dataset.cityPlace)))));
-    if(!selected)card.querySelector('[data-selection]').textContent=text('点一处风景，继续探索。','Choose a place to explore.');
+    if(!selected)card.querySelector('[data-selection]').textContent='';
     decorateJournals();
   }
   return {sync,focus,collection:()=>[...collection],setCollection(ids){collection=new Set(ids);write();paintPreview();},preferences:()=>({...profile}),reset(){originals.clear();selected='';lastQuestion='';setWeather('clear');},openMemory};

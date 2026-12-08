@@ -1,5 +1,5 @@
 import {beginMotionFrame,endMotionFrame} from './motion-diagnostics.mjs?v=1';
-import {getLocale,t} from './i18n.mjs?v=2';
+import {getLocale,t} from './i18n.mjs';
 import {saigCopy,registrationUrl} from './saig-copy.mjs?v=1';
 import {createCommanderRenderer} from './saig-commander-motion.mjs?v=13';
 import {createEchoRenderer,echoPerformance} from './saig-echo-motion.mjs?v=5';
@@ -60,6 +60,8 @@ export function installSaigScene({onAsk,reducedMotion}){
   active=mode==='saig';updatePause();
   const locale=getLocale(),copy=saigCopy(locale);
   document.querySelectorAll('[data-saig-copy]').forEach(node=>node.textContent=copy[node.dataset.saigCopy]);
+  stage.querySelector('.arena-headline > p').textContent=t('了解参赛规则');
+  document.querySelector('.saig-brief-header small').textContent=t('了解参赛规则');
   const resume=document.querySelector('[data-saig-resume]');if(resume)resume.textContent=t('继续之前的对话');
   document.querySelector('.arena-join').href=registrationUrl;
   document.querySelector('[data-arena-description]').setAttribute('aria-label',`${copy.blue}: ${copy.duo}. VS. ${copy.red}: ${copy.duo}.`);

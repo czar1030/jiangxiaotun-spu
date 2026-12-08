@@ -48,3 +48,66 @@
 
 /* Preserve portraits, diagrams and product colours without photographic tone correction. */
 .is-person .place-card-image img,.industry-feature img[src*="ymtc-"]{filter:none}
+
+/* Protect the copy without tinting the whole photograph. */
+.chapter-hero .hero-photo img,.wuhan-story-photos img{filter:none}
+.chapter-hero:before{background:linear-gradient(90deg,#092e28 0%,#092e28f7 25%,#092e28ad 40%,transparent 65%)}
+.wuhan-story-shade{
+  background:linear-gradient(90deg,#062923f5 0%,#082c28e8 28%,#092d2790 42%,transparent 63%),
+    linear-gradient(0deg,#062a28bb 0%,transparent 24%);
+}
+@media(max-width:760px){
+  .chapter-hero,.chapter-hero-inner{min-height:560px}
+  .chapter-hero-inner{padding-block:235px 70px}
+  .chapter-hero:before{background:linear-gradient(0deg,#092e28 0%,#092e28f7 23%,#092e28bd 56%,transparent 85%)}
+  .chapter-hero h1{font-size:36px;line-height:1.38}
+  .chapter-hero .hero-intro{margin-block-end:13px}
+  .hero-image-caption{bottom:16px}
+  .wuhan-story-shade{background:linear-gradient(0deg,#082c28da,transparent 30%,transparent 67%,#082c28d9)}
+  .wuhan-story-beat::before{
+    content:'';
+    position:absolute;
+    inset:120px 0 215px;
+    z-index:-1;
+    pointer-events:none;
+    background:linear-gradient(90deg,#082c28ed 0%,#082c28cc 50%,#082c2852 100%);
+    mask-image:linear-gradient(0deg,transparent,#000 16%,#000 87%,transparent);
+  }
+  .wuhan-story-beat{position:relative;isolation:isolate}
+}
+
+.atlas-saved-guide,.day-saved-guide{display:inline-flex;align-items:center;gap:5px}
+.atlas-saved-guide,.day-saved-guide{color:#285b4e}
+.day-saved-guide{margin-inline-start:8px;vertical-align:middle}
+.atlas-saved-guide img,.day-saved-guide img{object-fit:contain;transform-origin:50% 80%}
+@media(prefers-reduced-motion:no-preference){
+  .atlas-saved-guide img,.day-saved-guide img{animation:editorial-guide-glance .42s ease-out both}
+}
+@keyframes editorial-guide-glance{
+  0%{transform:rotate(0)}
+  55%{transform:translateX(2px) rotate(7deg)}
+}
+@media(max-width:620px){
+  body[data-mode="wuhan"] #city-hero{padding:64px 20px 14px;min-height:0;margin-bottom:22px}
+  body[data-mode="wuhan"] #city-hero .chu-hero-header{top:17px;left:20px;right:20px}
+  body[data-mode="wuhan"] #city-hero h1{font-size:35px;line-height:1.32;margin-bottom:10px;letter-spacing:0}
+  body[data-mode="wuhan"] #city-hero .hero-copy>p{margin-block-end:10px;line-height:1.7}
+  body[data-mode="wuhan"] #city-hero .hero-copy .presenter-entry{display:none}
+  body[data-mode="wuhan"] #city-hero .chu-hero-actions{display:block}
+  body[data-mode="wuhan"] #city-hero .chu-hero-actions>p{display:none}
+  body[data-mode="wuhan"] #city-hero .chu-primary{width:fit-content;min-height:44px}
+  body[data-mode="wuhan"] #city-hero .hero-mascot{
+    position:relative;left:auto;right:auto;top:auto;bottom:auto;
+    width:220px;height:211px;margin:8px auto 12px;
+  }
+  body[data-mode="wuhan"] #city-hero .mascot-visual{width:145px;height:191px;top:3px}
+  body[data-mode="wuhan"] #city-hero .chu-stage{top:183px;left:22px;right:22px;height:17px}
+  body[data-mode="wuhan"] #city-hero .mascot-caption{bottom:0}
+  body[data-mode="wuhan"] #city-hero .chu-stage-mark{top:90px}
+  body[data-mode="wuhan"] #city-hero .chu-chapter-nav{
+    position:relative;inset:auto;grid-template-columns:repeat(2,minmax(0,1fr));z-index:5;
+  }
+  body[data-mode="wuhan"] #city-hero .chu-chapter-nav a{flex-direction:row;align-items:center;min-height:44px;padding:6px 8px}
+  body[data-mode="wuhan"] #city-hero .chu-chapter-nav strong{white-space:normal;overflow-wrap:anywhere;font-size:12px;letter-spacing:0}
+  body[data-mode="wuhan"] #city-hero .chu-tab-no{font-size:11px;flex:none}
+}

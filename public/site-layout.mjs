@@ -1,9 +1,12 @@
+import {t} from './i18n.mjs';
+import {travelPlannerCopy} from './travel-copy.mjs?v=5';
+import {localizedHeadline} from './hero-languages.mjs?v=2';
+
 // Layout and action semantics shared by the four reception rooms.
 // Existing character rigs and their coordinate systems are left in place.
 export function installSiteLayout({getLocale, onOpenPlanner}) {
   const hero = document.querySelector('#city-hero');
   const planner = document.querySelector('#planner-form');
-  const tr = (zh, en) => getLocale().startsWith('zh') ? zh : en;
   const quick = document.createElement('section');
   quick.className = 'trip-start travel-only';
   quick.setAttribute('aria-labelledby', 'trip-start-title');
@@ -64,7 +67,7 @@ export function installSiteLayout({getLocale, onOpenPlanner}) {
     document.querySelectorAll('.main-nav .nav-arrow i').forEach(arrow => {arrow.textContent = '→';});
     document.querySelectorAll('button[data-prompt],button[data-chu-ask],button[data-community-ask],button[data-saig-ask],button[data-scroll-brief],button[data-scroll-participate],button[data-scene-ask],button[data-weather-plan]').forEach(button => {
       button.dataset.actionKind = 'ask';
-      button.title = tr('向江小豚提问，进入对话', 'Ask Xiaotun and open the conversation');
+      button.title = t('问小豚');
     });
     document.querySelectorAll('a[target="_blank"]').forEach(link => {link.dataset.actionKind = 'external';});
   }
@@ -72,23 +75,25 @@ export function installSiteLayout({getLocale, onOpenPlanner}) {
   return {sync(mode) {
     const returnButton=resume.querySelector('[data-chu-resume]');
     resume.hidden=returnButton.hidden;
-    resume.querySelector('[data-return-label]').textContent=tr('刚才聊到这里','PICK UP WHERE YOU LEFT OFF');
+    resume.querySelector('[data-return-label]').textContent=t('继续之前的对话');
     resume.querySelector('[data-return-preview]').textContent=[...document.querySelectorAll('#messages .message.user .bubble')].at(-1)?.textContent||'';
-    returnButton.textContent=tr('继续之前的对话 →','Continue conversation →');
+    returnButton.textContent=t('继续之前的对话 →');
     quick.hidden = mode !== 'travel' || document.querySelector('#welcome').hidden;
     if (locale !== getLocale()) {
       locale = getLocale();
-      quick.querySelector('h2').innerHTML = tr('你的武汉，<br>从这里开始。', 'Make Wuhan your own.');
-      quick.querySelector('[data-trip-intro]').textContent = tr('先选三件事，小豚帮你串成一程。', 'Three small choices. A journey that fits you.');
-      const labels = {days:tr('想玩多久？', 'How long?'), area:tr('从哪里出发？', 'Where are you staying?'), people:tr('和谁一起？', 'Who is coming?')};
+      quick.querySelector('h2').textContent = t('你的武汉，从这里开始。');
+      quick.querySelector('.layout-eyebrow').textContent = t('旅行规划');
+      quick.querySelector('[data-trip-intro]').textContent = t('先选三件事，小豚帮你串成一程。');
+      const formCopy=travelPlannerCopy(locale);
+      const labels = {days:formCopy.range, area:t('住宿区域'), people:t('同行人')};
       for (const key of Object.keys(labels)) quick.querySelector(`[data-trip-label="${key}"]`).textContent = labels[key];
-      quick.querySelector('#quick-trip-range-note').textContent = tr('天数给个范围就好，暂时没定也能先安排。', 'A range is enough. Exact days can come later.');
-      quick.querySelector('.trip-generate').textContent = tr('让小豚安排这一程 →', 'Plan with Xiaotun →');
-      quick.querySelector('.trip-refine').textContent = tr('补充预算与偏好 ＋', 'Budget & preferences ＋');
-      quick.querySelector('[data-trip-output]').textContent = tr('按范围推荐玩法、住宿周边交通与休息安排。费用与预约以出行前核实为准。', 'Ideas for your time range, local transport and rest. Verify costs and bookings before travelling.');
-      archive.querySelector('[data-archive-title]').textContent = tr('武汉图鉴 · 再往深处读', 'Wuhan atlas · Read a little further');
-      archive.querySelector('[data-archive-note]').textContent = tr('器物、诗文与街巷，按兴趣展开。', 'Artefacts, poetry and everyday life. Open when curious.');
-      submitFacts.textContent = tr('个人独立参赛 · 截止 2026.11.20 23:59 · 请在官网核对最新规则', 'Independent individual entry · Deadline: 20 Nov 2026, 23:59 · Verify current rules on the official website');
+      quick.querySelector('#quick-trip-range-note').textContent = formCopy.daysHelp;
+      quick.querySelector('.trip-generate').textContent = t('让小豚安排这一程 →');
+      quick.querySelector('.trip-refine').textContent = t('补充预算与偏好 ＋');
+      quick.querySelector('[data-trip-output]').textContent = t('按范围推荐玩法、住宿周边交通与休息安排。费用与预约以出行前核实为准。');
+      archive.querySelector('[data-archive-title]').textContent = t('武汉图鉴');
+      archive.querySelector('[data-archive-note]').textContent = ['历史文化','本地美食','江湖风景'].map(t).join(' · ');
+      submitFacts.textContent = t('了解参赛规则');
     }
     // Mirror the detailed form after its own language and option updates.
     for (const key of ['days', 'area', 'people']) {
@@ -99,24 +104,30 @@ export function installSiteLayout({getLocale, onOpenPlanner}) {
     }
     const join = document.querySelector('.arena-join');
     join.href = '#saig-missions'; join.removeAttribute('target'); join.removeAttribute('rel');
-    join.querySelector('[data-saig-copy="cta"]').textContent = tr('阅读四项赛题', 'Read the four missions');
+    join.querySelector('[data-saig-copy="cta"]').textContent = t('阅读四项赛题');
     join.querySelector('b').textContent = '↓';
-    document.querySelector('[data-saig-copy="official"]').textContent = tr('规则与提交材料，就在下方', 'Requirements and submission details below');
-    document.querySelector('[data-saig-copy="heading"]').textContent = tr('提交之前，确认这几件事。', 'Before you submit.');
+    document.querySelector('[data-saig-copy="official"]').textContent = t('规则与提交材料，就在下方');
+    document.querySelector('[data-saig-copy="heading"]').textContent = t('提交之前，确认这几件事。');
     const communityLink = document.querySelector('[data-community-explore]');
     communityLink.href = '#community-projects';
-    communityLink.querySelector('[data-community-copy="cta"]').textContent = tr('看看社区的作品', 'Explore the community’s work');
+    communityLink.querySelector('[data-community-copy="cta"]').textContent = t('看看社区的作品');
     communityLink.lastElementChild.textContent = '↓';
-    document.querySelector('[data-community-copy="ask"]').textContent = tr('问小豚 · 我的参与方式', 'Ask Xiaotun · How to participate');
-    document.querySelectorAll('[data-chu-ask]>span:first-child').forEach(span => {span.textContent = tr('问小豚 · 讲述这一章', 'Ask Xiaotun · Tell me this story');});
+    document.querySelector('[data-community-copy="ask"]').textContent = `${t('问小豚')} · ${t('参与方式')}`;
+    document.querySelectorAll('[data-chu-ask]>span:first-child').forEach(span => {span.textContent = t('问小豚');});
+    document.querySelector('.community-section-head small').textContent=t('探索 SPU 社区');
+    document.querySelector('.community-source > span:first-child').textContent=t('原始资料');
     const primary = document.querySelector('.hero-actions .hero-primary');
     primary.hidden = mode === 'travel';
     const secondary = document.querySelector('.hero-secondary');
     secondary.dataset.prompt = mode === 'community' ? '我不会编程，可以参与数命SPU社区吗？社区哪些设施已经开放？' : mode === 'saig' ? '请介绍SAIG比赛的参赛条件、提交材料和关键时间。' : secondary.dataset.prompt;
-    const title = document.querySelector('[data-chu-copy="title"]');
-    title.textContent = tr('从一件器物，到一口烟火。', 'Objects, stories, everyday life.');
-    if (mode === 'travel') document.querySelector('#hero-title').innerHTML = tr('把喜欢的武汉，<br>连成一程。', 'Your kind of Wuhan.<br>Your own journey.');
-    if (mode === 'community') document.querySelector('#hero-title').innerHTML = tr('带着问题来，<br>带着作品出发。', 'Bring a question.<br>Build something real.');
+    if (['travel','community'].includes(mode)) {
+      const chinese={
+        'zh-CN':{travel:['把喜欢的武汉，','连成一程。'],community:['带着问题来，','带着作品出发。']},
+        'zh-TW':{travel:['把喜歡的武漢，','連成一程。'],community:['帶著問題來，','帶著作品出發。']},
+      };
+      const parts=chinese[locale]?.[mode]||localizedHeadline(locale,mode);
+      if(parts)document.querySelector('#hero-title').replaceChildren(parts[0],document.createElement('br'),parts[1]);
+    }
     markActions();
   }};
 }

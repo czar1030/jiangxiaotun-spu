@@ -1,4 +1,4 @@
-import {getLocale,t} from '/i18n.mjs?v=4';
+import {getLocale,t} from './i18n.mjs';
 import {chuCopy,chuChapters} from '/chu-scene-copy.mjs?v=1';
 
 export function installChuScene({onAsk,onOpenChapter}){

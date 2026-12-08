@@ -1,3 +1,5 @@
+import {t} from './i18n.mjs';
+
 const modes=new Set(['wuhan','travel','community','saig']);
 const clone=value=>structuredClone(value);
 export const CHAT_SESSIONS_KEY='jiangxiaotun-sessions-v1';
@@ -37,7 +39,7 @@ export function saveChatSession(workspace,id,state,draft='',now=Date.now()){
 }
 
 export function installSessionLibrary({getWorkspace,getLocale,onOpen,onRename}){
-  const text=(zh,en)=>getLocale().startsWith('zh')?zh:en;
+  const text=t;
   const launch=document.createElement('button');launch.className='session-launch';launch.type='button';launch.dataset.noI18n='';
   document.querySelector('#new-chat').after(launch);
   const dialog=document.createElement('dialog');dialog.className='session-library';dialog.dataset.noI18n='';dialog.setAttribute('aria-labelledby','session-library-title');
@@ -47,6 +49,7 @@ export function installSessionLibrary({getWorkspace,getLocale,onOpen,onRename}){
   function paint(){
     const workspace=getWorkspace(),active=workspace.sessions.find(s=>s.id===workspace.activeId);
     launch.textContent=text('我的对话','My conversations');
+    dialog.querySelector('header span').textContent=t('我的对话');
     dialog.querySelector('h2').textContent=text('每段对话，都能接着聊。','Every conversation, ready to continue.');
     dialog.querySelector('[data-session-note]').textContent=text('对话与草稿保存在当前浏览器。开启新对话会保留原记录；不同会话分别保存旅行条件与方案。','Conversations and drafts stay in this browser. A new conversation keeps your earlier ones, with their own preferences and plans.');
     dialog.querySelector('[data-session-close]').ariaLabel=text('关闭我的对话','Close conversations');
@@ -58,7 +61,7 @@ export function installSessionLibrary({getWorkspace,getLocale,onOpen,onRename}){
     workspace.sessions.filter(s=>s.messages.length||s.draft||s.customTitle).filter(s=>!needle||(s.title+' '+s.messages.filter(m=>m.role==='user').map(m=>m.content).join(' ')).toLowerCase().includes(needle)).sort((a,b)=>b.updatedAt-a.updatedAt).forEach(s=>{
       const button=document.createElement('button');button.type='button';button.dataset.sessionOpen=s.id;button.className='saved-session';
       if(s.id===workspace.activeId)button.setAttribute('aria-current','true');
-      const title=document.createElement('strong');title.textContent=s.title;
+      const title=document.createElement('strong');title.textContent=s.customTitle?s.title:t(s.title);
       const preview=document.createElement('span');preview.textContent=s.draft?text('未发送草稿：','Unsent draft: ')+s.draft:s.messages.findLast(m=>m.role==='user')?.content||'';
       const meta=document.createElement('small');meta.textContent=[text({wuhan:'认识武汉',travel:'旅行规划',community:'SPU社区',saig:'SAIG赛事'}[s.mode],{wuhan:'Wuhan',travel:'Travel',community:'SPU',saig:'SAIG'}[s.mode]),new Date(s.updatedAt).toLocaleDateString(getLocale()),s.id===workspace.activeId?text('当前对话','Current'):''].filter(Boolean).join(' · ');
       button.append(meta,title,preview);list.append(button);
